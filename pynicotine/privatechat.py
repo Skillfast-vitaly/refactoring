@@ -244,59 +244,65 @@ class PrivateChat:
 
         return "remote"
 
+    def _accept_incoming_message(self, msg, queued_message):
+        username = msg.user
+        message = msg.message
+
+        if not queued_message:
+            log.add_chat(_("Private message from user '%(user)s': %(message)s"), {
+                "user": username,
+                "message": message
+            })
+
+            core.send_message_to_server(MessageAcked(msg.message_id))
+
+        if username != self.SERVER_USERNAME:
+            # Check ignore status for all other users except "server"
+            if core.network_filter.is_user_ignored(username):
+                msg.user = None
+                return False
+
+            user_address = core.users.addresses.get(username)
+
+            if user_address is not None:
+                if core.network_filter.is_user_ip_ignored(username):
+                    msg.user = None
+                    return False
+
+            elif not queued_message:
+                # Defer the message until address-based filtering can take place.
+                if username not in self.private_message_queue:
+                    core.users.request_ip_address(username)
+
+                self.private_message_queue_add(msg)
+                msg.user = None
+                return False
+
+        elif self._redirect_server_message(message):
+            msg.user = None
+            return False
+
+        user_text = core.pluginhandler.incoming_private_chat_event(username, message)
+        if user_text is None:
+            msg.user = None
+            return False
+
+        self.show_user(username, switch_page=False)
+        _username, msg.message = user_text
+        return True
+
     def _message_user(self, msg, queued_message=False):
         """Server code 22."""
 
         is_outgoing_message = (msg.message_id is None)
-
         username = msg.user
         tag_username = (core.users.login_username if is_outgoing_message else username)
         message = msg.message
         timestamp = msg.timestamp if not msg.is_new_message else None
 
         if not is_outgoing_message:
-            if not queued_message:
-                log.add_chat(_("Private message from user '%(user)s': %(message)s"), {
-                    "user": username,
-                    "message": message
-                })
-
-                core.send_message_to_server(MessageAcked(msg.message_id))
-
-            if username != self.SERVER_USERNAME:
-                # Check ignore status for all other users except "server"
-                if core.network_filter.is_user_ignored(username):
-                    msg.user = None
-                    return
-
-                user_address = core.users.addresses.get(username)
-
-                if user_address is not None:
-                    if core.network_filter.is_user_ip_ignored(username):
-                        msg.user = None
-                        return
-
-                elif not queued_message:
-                    # Ask for user's IP address and queue the private message until we receive the address
-                    if username not in self.private_message_queue:
-                        core.users.request_ip_address(username)
-
-                    self.private_message_queue_add(msg)
-                    msg.user = None
-                    return
-
-            elif self._redirect_server_message(message):
-                msg.user = None
+            if not self._accept_incoming_message(msg, queued_message):
                 return
-
-            user_text = core.pluginhandler.incoming_private_chat_event(username, message)
-            if user_text is None:
-                msg.user = None
-                return
-
-            self.show_user(username, switch_page=False)
-
-            _username, msg.message = user_text
             message = msg.message
 
         msg.message_type = self.get_message_type(message, is_outgoing_message)
