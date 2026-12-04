@@ -23,7 +23,6 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import os
-import re
 import sys
 import time
 
@@ -39,6 +38,7 @@ import pynicotine
 from pynicotine.config import CUSTOM_FONT_SETTINGS
 from pynicotine.config import config
 from pynicotine.core import core
+from pynicotine.downloadfilter import build_download_filter
 from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.application import GTK_MINOR_VERSION
@@ -557,34 +557,18 @@ class DownloadsPage:
 
     def on_verify_filter(self, *_args):
 
-        failed = {}
-        outfilter = "(\\\\("
+        iterators = self.filter_list_view.iterators
+        download_filters = (
+            (self.filter_list_view.get_row_value(iterator, "filter"),
+             not self.filter_list_view.get_row_value(iterator, "regex"))
+            for iterator in iterators.values()
+        )
+        # Follow the editor's existing comparison to the last row's key.
+        outfilter, failed, composite_error = build_download_filter(
+            download_filters, lambda _item, pattern: pattern == list(iterators)[-1])
 
-        for dfilter, iterator in self.filter_list_view.iterators.items():
-            dfilter = self.filter_list_view.get_row_value(iterator, "filter")
-            enable_regex = self.filter_list_view.get_row_value(iterator, "regex")
-
-            if not enable_regex:
-                dfilter = re.escape(dfilter)
-                dfilter = dfilter.replace("\\*", ".*")
-
-            try:
-                re.compile("(" + dfilter + ")")
-                outfilter += dfilter
-
-                if dfilter != list(self.filter_list_view.iterators)[-1]:
-                    outfilter += "|"
-
-            except re.error as error:
-                failed[dfilter] = error
-
-        outfilter += ")$)"
-
-        try:
-            re.compile(outfilter)
-
-        except re.error as error:
-            failed[outfilter] = error
+        if composite_error is not None:
+            failed[outfilter] = composite_error
 
         if failed:
             errors = ""
