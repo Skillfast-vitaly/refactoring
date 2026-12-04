@@ -58,6 +58,7 @@ from pynicotine.gtkgui.widgets.theme import remove_css_class
 from pynicotine.gtkgui.widgets.theme import set_global_style
 from pynicotine.gtkgui.widgets.theme import set_use_header_bar
 from pynicotine.gtkgui.widgets.window import Window
+from pynicotine.gtkgui.widgets.windowgeometry import WindowGeometry
 from pynicotine.logfacility import log
 from pynicotine.slskmessages import UserStatus
 from pynicotine.utils import humanize
@@ -314,16 +315,14 @@ class MainWindow(Window):
     def init_window(self):
 
         isolated_mode = self.application.isolated_mode
+        geometry = WindowGeometry(config.sections["ui"])
 
         # Set main window title and icon
         self.set_title(pynicotine.__application_name__)
         self.widget.set_default_icon_name(pynicotine.__application_id__)
 
         # Set main window size
-        self.widget.set_default_size(
-            width=0 if isolated_mode else config.sections["ui"]["width"],
-            height=0 if isolated_mode else config.sections["ui"]["height"]
-        )
+        geometry.restore_size(self.widget, isolated_mode)
 
         # Hide close button in isolated_mode mode (e.g. Broadway backend)
         if isolated_mode:
@@ -334,17 +333,10 @@ class MainWindow(Window):
 
         # Set main window position
         elif GTK_API_VERSION == 3:
-            x_pos = config.sections["ui"]["xposition"]
-            y_pos = config.sections["ui"]["yposition"]
-
-            if x_pos == -1 and y_pos == -1:
-                self.widget.set_position(Gtk.WindowPosition.CENTER)
-            else:
-                self.widget.move(x_pos, y_pos)
+            geometry.restore_position(self.widget, Gtk.WindowPosition.CENTER)
 
         # Maximize main window if necessary
-        if config.sections["ui"]["maximized"] or isolated_mode:
-            self.widget.maximize()
+        geometry.restore_maximized(self.widget, isolated_mode)
 
         # Auto-away mode
         if GTK_API_VERSION >= 4:
@@ -451,30 +443,7 @@ class MainWindow(Window):
             pass
 
     def save_window_state(self):
-
-        config.sections["ui"]["maximized"] = self.is_maximized()
-
-        if config.sections["ui"]["maximized"]:
-            return
-
-        width = self.get_width()
-        height = self.get_height()
-
-        if width <= 0 or height <= 0:
-            return
-
-        config.sections["ui"]["width"] = width
-        config.sections["ui"]["height"] = height
-
-        position = self.get_position()
-
-        if position is None:
-            return
-
-        x_pos, y_pos = position
-
-        config.sections["ui"]["xposition"] = x_pos
-        config.sections["ui"]["yposition"] = y_pos
+        WindowGeometry(config.sections["ui"]).save(self)
 
     # Actions #
 
