@@ -42,6 +42,46 @@ class Buddy:
         self.status = status
 
 
+class _BuddyConfigCodec:
+    """Translate between the persisted userlist rows and Buddy objects."""
+
+    _FIELDS = (
+        ("note", ""),
+        ("notify_status", False),
+        ("is_prioritized", False),
+        ("is_trusted", False),
+        ("last_seen", "Never seen"),
+        ("country", "")
+    )
+
+    @classmethod
+    def decode(cls, row):
+
+        if not isinstance(row, list) or not row:
+            return None
+
+        username = row[0]
+
+        if not isinstance(username, str):
+            return None
+
+        fields = {}
+        num_items = len(row)
+
+        for index, (field, default) in enumerate(cls._FIELDS, start=1):
+            value = row[index] if index < num_items else default
+            fields[field] = value if isinstance(value, type(default)) else default
+
+        return Buddy(username=username, status=UserStatus.OFFLINE, **fields)
+
+    @classmethod
+    def encode(cls, username, buddy):
+
+        row = [username]
+        row.extend(getattr(buddy, field) for field, _default in cls._FIELDS)
+        return row
+
+
 class Buddies:
     __slots__ = ("users", "_allow_saving_buddies")
 
@@ -63,68 +103,10 @@ class Buddies:
     def _start(self):
 
         for row in config.sections["server"]["userlist"]:
-            if not row or not isinstance(row, list):
-                continue
+            buddy = _BuddyConfigCodec.decode(row)
 
-            username = row[0]
-
-            if not isinstance(username, str):
-                continue
-
-            if username in self.users:
-                continue
-
-            note = country = ""
-            notify_status = is_prioritized = is_trusted = False
-            last_seen = "Never seen"
-            num_items = len(row)
-
-            if num_items >= 2:
-                loaded_note = row[1]
-
-                if isinstance(loaded_note, str):
-                    note = loaded_note
-
-            if num_items >= 3:
-                loaded_notify_status = row[2]
-
-                if isinstance(loaded_notify_status, bool):
-                    notify_status = loaded_notify_status
-
-            if num_items >= 4:
-                loaded_is_prioritized = row[3]
-
-                if isinstance(loaded_is_prioritized, bool):
-                    is_prioritized = loaded_is_prioritized
-
-            if num_items >= 5:
-                loaded_is_trusted = row[4]
-
-                if isinstance(loaded_is_trusted, bool):
-                    is_trusted = loaded_is_trusted
-
-            if num_items >= 6:
-                loaded_last_seen = row[5]
-
-                if isinstance(loaded_last_seen, str):
-                    last_seen = loaded_last_seen
-
-            if num_items >= 7:
-                loaded_country = row[6]
-
-                if isinstance(loaded_country, str):
-                    country = loaded_country
-
-            self.users[username] = Buddy(
-                username=username,
-                note=note,
-                notify_status=notify_status,
-                is_prioritized=is_prioritized,
-                is_trusted=is_trusted,
-                last_seen=last_seen,
-                country=country,
-                status=UserStatus.OFFLINE
-            )
+            if buddy is not None and buddy.username not in self.users:
+                self.users[buddy.username] = buddy
 
         self._allow_saving_buddies = True
 
@@ -249,20 +231,10 @@ class Buddies:
         if not self._allow_saving_buddies:
             return
 
-        user_rows = []
-
-        for username, user_data in self.users.items():
-            user_rows.append([
-                username,
-                user_data.note,
-                user_data.notify_status,
-                user_data.is_prioritized,
-                user_data.is_trusted,
-                user_data.last_seen,
-                user_data.country
-            ])
-
-        config.sections["server"]["userlist"] = user_rows
+        config.sections["server"]["userlist"] = [
+            _BuddyConfigCodec.encode(username, buddy)
+            for username, buddy in self.users.items()
+        ]
         config.write_configuration()
 
     def _user_status(self, msg):
