@@ -101,6 +101,34 @@ class Transfer:
         if file_attributes is None:
             self.file_attributes = {}
 
+    def record_progress(self, now, current_byte_offset):
+        """Record new progress and return the fragment size when an offset is available."""
+        self.status = TransferStatus.TRANSFERRING
+        self.time_elapsed = now - self.start_time
+        self.time_left = 0
+        self.retry_attempt = False
+
+        if current_byte_offset is None:
+            return None
+
+        self.current_byte_offset = current_byte_offset
+        fragment_size = current_byte_offset - self.last_byte_offset
+        self.last_byte_offset = current_byte_offset
+
+        if fragment_size > 0:
+            self.transferred_bytes_total += fragment_size
+
+        return fragment_size
+
+    def update_speed_estimate(self, time_elapsed, size, current_byte_offset, speed):
+        self.avg_speed = max(0, int(self.transferred_bytes_total // max(1, time_elapsed)))
+
+        if speed is not None:
+            self.speed = self.avg_speed if speed <= 0 else speed
+
+        if self.speed > 0 and size > current_byte_offset:
+            self.time_left = (size - current_byte_offset) // self.speed
+
 
 class _StoredTransferRow(namedtuple("_StoredTransferRow", (
     "username", "virtual_path", "folder_path", "status", "size",
@@ -473,32 +501,15 @@ class Transfers:
 
         size = transfer.size
 
-        transfer.status = TransferStatus.TRANSFERRING
-        transfer.time_elapsed = time_elapsed = (time.monotonic() - transfer.start_time)
-        transfer.time_left = 0
-        transfer.retry_attempt = False
-
-        if current_byte_offset is None:
+        fragment_size = transfer.record_progress(time.monotonic(), current_byte_offset)
+        if fragment_size is None:
             return
 
-        transfer.current_byte_offset = current_byte_offset
-        transferred_fragment_size = current_byte_offset - transfer.last_byte_offset
-        transfer.last_byte_offset = current_byte_offset
+        time_elapsed = transfer.time_elapsed
+        if fragment_size > 0:
+            core.statistics.append_stat_value(stat_id, fragment_size)
 
-        if transferred_fragment_size > 0:
-            transfer.transferred_bytes_total += transferred_fragment_size
-            core.statistics.append_stat_value(stat_id, transferred_fragment_size)
-
-        transfer.avg_speed = max(0, int(transfer.transferred_bytes_total // max(1, time_elapsed)))
-
-        if speed is not None:
-            if speed <= 0:
-                transfer.speed = transfer.avg_speed
-            else:
-                transfer.speed = speed
-
-        if transfer.speed > 0 and size > current_byte_offset:
-            transfer.time_left = (size - current_byte_offset) // transfer.speed
+        transfer.update_speed_estimate(time_elapsed, size, current_byte_offset, speed)
 
     def _finish_transfer(self, transfer):
 
