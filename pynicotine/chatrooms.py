@@ -563,6 +563,12 @@ class ChatRooms:
 
         core.pluginhandler.user_leave_chatroom_notification(msg.room, username)
 
+    def get_room_tickers(self, room):
+        return self.joined_rooms[room].tickers.copy()
+
+    def remove_own_room_ticker(self, room):
+        self.joined_rooms[room].tickers.pop(core.users.login_username, None)
+
     def _ticker_state(self, msg):
         """Server code 113."""
 
