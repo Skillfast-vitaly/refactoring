@@ -648,6 +648,87 @@ class Transfers:
         if column_ids:
             self.tree_view.set_row_values(iterator, column_ids, column_values)
 
+    def _add_transfer_group_row(self, group_transfer, translated_status, folder_path="", parent_iterator=None):
+        return self.tree_view.add_row([
+            group_transfer.username,
+            folder_path,
+            "",
+            "",
+            translated_status,
+            "",
+            0,
+            "",
+            "",
+            "",
+            "",
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            group_transfer.status != TransferStatus.USER_LOGGED_OFF,
+            group_transfer,
+            self.row_id
+        ], select_row=False, parent_iterator=parent_iterator)
+
+    def _place_new_transfer(self, transfer, status, translated_status, original_folder_path, folder_path, select_parent):
+        user = transfer.username
+
+        if self.grouping_mode == "ungrouped":
+            if user not in self.users:
+                self.users[user] = (None, [])
+
+            _user_iterator, user_child_transfers = self.users[user]
+            user_child_transfers.append(transfer)
+            return None, None, []
+
+        expand_allowed = self.initialized
+        expand_user = False
+        expand_iterators = []
+
+        if user not in self.users:
+            user_iterator = self._add_transfer_group_row(Transfer(user, status=status), translated_status)
+            expand_user = expand_allowed and (
+                self.grouping_mode == "folder_grouping" or self.expand_button.get_active()
+            )
+            self.row_id += 1
+            self.users[user] = (user_iterator, [])
+
+        user_iterator, user_child_transfers = self.users[user]
+        select_iterator = user_iterator if select_parent else None
+
+        if expand_user and user_iterator is not None:
+            expand_iterators.append(user_iterator)
+
+        if self.grouping_mode != "folder_grouping":
+            user_child_transfers.append(transfer)
+            return user_iterator, select_iterator, expand_iterators
+
+        # Make sure we don't add files to the wrong user in the TreeView
+        user_folder_path = user + original_folder_path
+
+        if user_folder_path not in self.paths:
+            group_transfer = Transfer(user, status=status)
+            folder_iterator = self._add_transfer_group_row(
+                group_transfer, translated_status, folder_path, parent_iterator=user_iterator
+            )
+            user_child_transfers.append(group_transfer)
+            expand_folder = expand_allowed and self.expand_button.get_active()
+            self.row_id += 1
+            self.paths[user_folder_path] = (folder_iterator, [])
+
+            if expand_folder and folder_iterator is not None:
+                expand_iterators.append(folder_iterator)
+
+        folder_iterator, folder_child_transfers = self.paths[user_folder_path]
+        folder_child_transfers.append(transfer)
+
+        if select_parent and (expand_user or self.tree_view.is_row_expanded(user_iterator)):
+            select_iterator = folder_iterator
+
+        return folder_iterator, select_iterator, expand_iterators
+
     def update_specific(self, transfer, select_parent=False, use_reverse_file_path=True):
 
         current_byte_offset = transfer.current_byte_offset or 0
@@ -718,16 +799,8 @@ class Transfers:
 
             return False
 
-        expand_allowed = self.initialized
-        expand_user = False
-        expand_folder = False
-        user_iterator = None
-        user_folder_path_iterator = None
-        parent_iterator = None
-        select_iterator = None
-
         user = transfer.username
-        folder_path, _separator, basename = transfer.virtual_path.rpartition("\\")
+        _directory, _separator, basename = transfer.virtual_path.rpartition("\\")
         original_folder_path = folder_path = self.get_transfer_folder_path(transfer)
         is_sensitive = (status != TransferStatus.USER_LOGGED_OFF)
 
@@ -740,108 +813,13 @@ class Transfers:
             # Hide tab description
             self.container.get_parent().set_visible(True)
 
-        if self.grouping_mode != "ungrouped":
-            # Group by folder or user
+        parent_iterator, select_iterator, expand_iterators = self._place_new_transfer(
+            transfer, status, translated_status, original_folder_path, folder_path, select_parent
+        )
 
-            empty_int = 0
-            empty_str = ""
-
-            if user not in self.users:
-                # Create parent if it doesn't exist
-                iterator = self.tree_view.add_row(
-                    [
-                        user,
-                        empty_str,
-                        empty_str,
-                        empty_str,
-                        translated_status,
-                        empty_str,
-                        empty_int,
-                        empty_str,
-                        empty_str,
-                        empty_str,
-                        empty_str,
-                        empty_int,
-                        empty_int,
-                        empty_int,
-                        empty_int,
-                        empty_int,
-                        empty_int,
-                        is_sensitive,
-                        Transfer(user, status=status),  # Dummy Transfer object
-                        self.row_id
-                    ], select_row=False
-                )
-
-                if expand_allowed:
-                    expand_user = self.grouping_mode == "folder_grouping" or self.expand_button.get_active()
-
-                self.row_id += 1
-                self.users[user] = (iterator, [])
-
-            user_iterator, user_child_transfers = self.users[user]
-            parent_iterator = user_iterator
-
-            if select_parent:
-                select_iterator = parent_iterator
-
-            if self.grouping_mode == "folder_grouping":
-                # Group by folder
-
-                # Make sure we don't add files to the wrong user in the TreeView
-                user_folder_path = user + original_folder_path
-
-                if user_folder_path not in self.paths:
-                    path_transfer = Transfer(  # Dummy Transfer object
-                        user, folder_path=original_folder_path, status=status
-                    )
-                    iterator = self.tree_view.add_row(
-                        [
-                            user,
-                            folder_path,
-                            empty_str,
-                            empty_str,
-                            translated_status,
-                            empty_str,
-                            empty_int,
-                            empty_str,
-                            empty_str,
-                            empty_str,
-                            empty_str,
-                            empty_int,
-                            empty_int,
-                            empty_int,
-                            empty_int,
-                            empty_int,
-                            empty_int,
-                            is_sensitive,
-                            path_transfer,
-                            self.row_id
-                        ], select_row=False, parent_iterator=user_iterator
-                    )
-                    user_child_transfers.append(path_transfer)
-                    expand_folder = expand_allowed and self.expand_button.get_active()
-                    self.row_id += 1
-                    self.paths[user_folder_path] = (iterator, [])
-
-                user_folder_path_iterator, user_folder_path_child_transfers = self.paths[user_folder_path]
-                parent_iterator = user_folder_path_iterator
-                user_folder_path_child_transfers.append(transfer)
-
-                if select_parent and (expand_user or self.tree_view.is_row_expanded(user_iterator)):
-                    select_iterator = parent_iterator
-
-                # Group by folder, path not visible in file rows
-                folder_path = ""
-            else:
-                user_child_transfers.append(transfer)
-        else:
-            # No grouping
-            if user not in self.users:
-                self.users[user] = (None, [])
-
-            user_iterator, user_child_transfers = self.users[user]
-            user_child_transfers.append(transfer)
+        if self.grouping_mode == "folder_grouping":
+            # Group by folder, path not visible in file rows
+            folder_path = ""
 
         # Add a new transfer
         transfer.iterator = self.tree_view.add_row([
@@ -868,11 +846,8 @@ class Transfers:
         ], select_row=False, parent_iterator=parent_iterator)
         self.row_id += 1
 
-        if expand_user and user_iterator is not None:
-            self.tree_view.expand_row(user_iterator)
-
-        if expand_folder and user_folder_path_iterator is not None:
-            self.tree_view.expand_row(user_folder_path_iterator)
+        for group_iterator in expand_iterators:
+            self.tree_view.expand_row(group_iterator)
 
         if select_iterator and (not self.tree_view.is_row_selected(select_iterator)
                                 or self.tree_view.get_num_selected_rows() != 1):
