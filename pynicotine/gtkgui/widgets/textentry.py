@@ -27,6 +27,14 @@ from pynicotine.gtkgui.widgets.accelerator import Accelerator
 from pynicotine.gtkgui.widgets.theme import add_css_class
 
 
+def _parse_chat_command(text):
+    if not text.startswith("/") or text.startswith("//"):
+        return None
+
+    name, _separator, args = text[1:].partition(" ")
+    return name, args.strip()
+
+
 class ChatEntry:
     """Custom text entry with support for chat commands and completions."""
 
@@ -221,29 +229,18 @@ class ChatEntry:
             self.chat_view.scroll_bottom()
             return
 
-        is_double_slash_cmd = text.startswith("//")
-        is_single_slash_cmd = (text.startswith("/") and not is_double_slash_cmd)
-
-        if not is_single_slash_cmd:
-            # Regular chat message
-
-            self.widget.set_text("")
-
-            if is_double_slash_cmd:
-                # Remove first slash and send the rest of the command as plain text
-                text = text[1:]
-
-            self.send_message_callback(self.entity, text)
+        command = _parse_chat_command(text)
+        if command is not None:
+            name, args = command
+            if self.command_callback(self.entity, name, args):
+                self.widget.set_text("")
             return
 
-        cmd, _separator, args = text.partition(" ")
-        args = args.strip()
-
-        if not self.command_callback(self.entity, cmd[1:], args):
-            return
-
-        # Clear chat entry
         self.widget.set_text("")
+        if text.startswith("//"):
+            # A double slash escapes the command prefix.
+            text = text[1:]
+        self.send_message_callback(self.entity, text)
 
     def on_icon_pressed(self, _entry, icon_pos, *_args):
         if icon_pos == Gtk.EntryIconPosition.PRIMARY:
