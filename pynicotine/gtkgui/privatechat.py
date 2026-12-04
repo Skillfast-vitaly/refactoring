@@ -483,8 +483,7 @@ class PrivateChat:
 
         self.chats.request_tab_changed(self.container, is_important=is_buddy or is_mentioned)
 
-        if (self.chats.get_current_page() == self.container
-                and self.window.current_page_id == self.window.private_page.id and self.window.is_active()):
+        if self.chats.is_page_active(self.container):
             # Don't show notifications if the chat is open and the window is in use
             return
 
