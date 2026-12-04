@@ -65,6 +65,7 @@ from pynicotine.gtkgui.widgets.theme import update_custom_css
 from pynicotine.gtkgui.widgets.treeview import TreeView
 from pynicotine.i18n import LANGUAGES
 from pynicotine.logfacility import log
+from pynicotine.search_filter_defaults import DefaultSearchFilters
 from pynicotine.shares import PermissionLevel
 from pynicotine.slskmessages import UserStatus
 from pynicotine.slskproto import NetworkInterfaces
@@ -2338,6 +2339,17 @@ class SearchesPage:
         self.filter_help = SearchFilterHelp(application.preferences)
         self.filter_help.set_menu_button(self.filter_help_button)
 
+        self.default_filter_widgets = {
+            "include": self.filter_include_entry,
+            "exclude": self.filter_exclude_entry,
+            "file_size": self.filter_file_size_entry,
+            "bitrate": self.filter_bitrate_entry,
+            "free_slot": self.filter_free_slot_toggle,
+            "country": self.filter_country_entry,
+            "file_type": self.filter_file_type_entry,
+            "length": self.filter_length_entry
+        }
+
         self.options = {
             "searches": {
                 "maxresults": self.max_sent_results_spinner,
@@ -2360,52 +2372,34 @@ class SearchesPage:
         searches = config.sections["searches"]
         self.application.preferences.set_widgets_data(self.options)
 
-        if searches["defilter"] is not None:
-            num_filters = len(searches["defilter"])
+        default_filters = DefaultSearchFilters.from_config_values(searches["defilter"])
 
-            if num_filters > 0:
-                self.filter_include_entry.set_text(str(searches["defilter"][0]))
+        for field, widget in self.default_filter_widgets.items():
+            value = getattr(default_filters, field)
 
-            if num_filters > 1:
-                self.filter_exclude_entry.set_text(str(searches["defilter"][1]))
+            if value is None:
+                continue
 
-            if num_filters > 2:
-                self.filter_file_size_entry.set_text(str(searches["defilter"][2]))
-
-            if num_filters > 3:
-                self.filter_bitrate_entry.set_text(str(searches["defilter"][3]))
-
-            if num_filters > 4:
-                self.filter_free_slot_toggle.set_active(searches["defilter"][4])
-
-            if num_filters > 5:
-                self.filter_country_entry.set_text(str(searches["defilter"][5]))
-
-            if num_filters > 6:
-                self.filter_file_type_entry.set_text(str(searches["defilter"][6]))
-
-            if num_filters > 7:
-                self.filter_length_entry.set_text(str(searches["defilter"][7]))
+            if field == "free_slot":
+                widget.set_active(value)
+            else:
+                widget.set_text(value)
 
         self.clear_search_history_icon.get_parent().set_visible_child(self.clear_search_history_icon)
         self.clear_filter_history_icon.get_parent().set_visible_child(self.clear_filter_history_icon)
 
     def get_settings(self):
 
+        default_filters = DefaultSearchFilters(**{
+            field: widget.get_active() if field == "free_slot" else widget.get_text().strip()
+            for field, widget in self.default_filter_widgets.items()
+        })
+
         return {
             "searches": {
                 "maxresults": self.max_sent_results_spinner.get_value_as_int(),
                 "enablefilters": self.enable_default_filters_toggle.get_active(),
-                "defilter": [
-                    self.filter_include_entry.get_text().strip(),
-                    self.filter_exclude_entry.get_text().strip(),
-                    self.filter_file_size_entry.get_text().strip(),
-                    self.filter_bitrate_entry.get_text().strip(),
-                    self.filter_free_slot_toggle.get_active(),
-                    self.filter_country_entry.get_text().strip(),
-                    self.filter_file_type_entry.get_text().strip(),
-                    self.filter_length_entry.get_text().strip()
-                ],
+                "defilter": default_filters.to_config_values(),
                 "search_results": self.respond_search_requests_toggle.get_active(),
                 "max_displayed_results": self.max_displayed_results_spinner.get_value_as_int(),
                 "min_search_chars": self.min_search_term_length_spinner.get_value_as_int(),

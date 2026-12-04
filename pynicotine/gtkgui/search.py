@@ -53,6 +53,7 @@ from pynicotine.gtkgui.widgets.treeview import create_grouping_menu
 from pynicotine.logfacility import log
 from pynicotine.search import SEARCH_MODES
 from pynicotine.search import SearchTarget
+from pynicotine.search_filter_defaults import DefaultSearchFilters
 from pynicotine.search_filters import matches_numeric_filter
 from pynicotine.search_filters import parse_result_filters
 from pynicotine.slskmessages import FileListMessage
@@ -750,22 +751,8 @@ class Search:
         if not config.sections["searches"]["enablefilters"]:
             return
 
-        sfilter = config.sections["searches"]["defilter"]
-        num_filters = len(sfilter)
-        stored_filters = self.FILTERS_EMPTY.copy()
-
-        # Convert from list to dict
-        for i, filter_id in enumerate(stored_filters):
-            if i >= num_filters:
-                break
-
-            if filter_id in self.filter_buttons:
-                stored_filters[filter_id] = (False, bool(sfilter[i]))
-
-            elif filter_id in self.filter_comboboxes:
-                stored_filters[filter_id] = (None, str(sfilter[i]))
-
-        self.set_filters(stored_filters)
+        default_filters = DefaultSearchFilters.from_config_values(config.sections["searches"]["defilter"])
+        self.set_filters(default_filters.to_result_filters())
 
     def set_filters(self, stored_filters):
         """Recall result filter values from a dict."""
