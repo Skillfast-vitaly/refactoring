@@ -1372,9 +1372,7 @@ class Downloads(Transfers):
         if download is None:
             return
 
-        if download.request_timer_id is not None:
-            events.cancel_scheduled(download.request_timer_id)
-            download.request_timer_id = None
+        self._cancel_transfer_timeout(download)
 
         self._update_transfer_progress(
             download, sock=sock, stat_id="downloaded_size",

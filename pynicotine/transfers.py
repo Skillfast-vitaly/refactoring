@@ -60,15 +60,26 @@ class TransferStatus:
     LOCAL_FILE_ERROR = "Local file error"
 
 
+class _TransferAttempt:
+    """Connection state for an active transfer attempt."""
+
+    __slots__ = ("sock", "token", "request_timer_id")
+
+    def __init__(self):
+        self.sock = None
+        self.token = None
+        self.request_timer_id = None
+
+
 class Transfer:
     """This class holds information about a single transfer."""
 
-    __slots__ = ("sock", "username", "virtual_path",
-                 "folder_path", "token", "size", "file_handle", "start_time",
+    __slots__ = ("_attempt", "username", "virtual_path",
+                 "folder_path", "size", "file_handle", "start_time",
                  "current_byte_offset", "last_byte_offset", "transferred_bytes_total",
                  "speed", "avg_speed", "time_elapsed", "time_left", "modifier",
                  "queue_position", "file_attributes", "iterator", "status",
-                 "legacy_attempt", "retry_attempt", "size_changed", "request_timer_id")
+                 "legacy_attempt", "retry_attempt", "size_changed")
 
     def __init__(self, username, virtual_path=None, folder_path=None, size=0, file_attributes=None,
                  status=None, current_byte_offset=None):
@@ -80,12 +91,10 @@ class Transfer:
         self.current_byte_offset = current_byte_offset
         self.file_attributes = file_attributes
 
-        self.sock = None
+        self._attempt = None
         self.file_handle = None
-        self.token = None
         self.queue_position = 0
         self.modifier = None
-        self.request_timer_id = None
         self.start_time = None
         self.last_byte_offset = None
         self.transferred_bytes_total = 0
@@ -100,6 +109,41 @@ class Transfer:
 
         if file_attributes is None:
             self.file_attributes = {}
+
+    def _ensure_attempt(self):
+        if self._attempt is None:
+            self._attempt = _TransferAttempt()
+        return self._attempt
+
+    def _clear_attempt(self):
+        self._attempt = None
+
+    @property
+    def sock(self):
+        return self._attempt.sock if self._attempt is not None else None
+
+    @sock.setter
+    def sock(self, value):
+        if value is not None or self._attempt is not None:
+            self._ensure_attempt().sock = value
+
+    @property
+    def token(self):
+        return self._attempt.token if self._attempt is not None else None
+
+    @token.setter
+    def token(self, value):
+        if value is not None or self._attempt is not None:
+            self._ensure_attempt().token = value
+
+    @property
+    def request_timer_id(self):
+        return self._attempt.request_timer_id if self._attempt is not None else None
+
+    @request_timer_id.setter
+    def request_timer_id(self, value):
+        if value is not None or self._attempt is not None:
+            self._ensure_attempt().request_timer_id = value
 
     def record_progress(self, now, current_byte_offset):
         """Record new progress and return the fragment size when an offset is available."""
@@ -595,6 +639,13 @@ class Transfers:
 
         self.active_users[transfer.username][token] = transfer
 
+    @staticmethod
+    def _cancel_transfer_timeout(transfer):
+        timer_id = transfer.request_timer_id
+        if timer_id is not None:
+            events.cancel_scheduled(timer_id)
+            transfer.request_timer_id = None
+
     def _deactivate_transfer(self, transfer):
 
         username = transfer.username
@@ -611,13 +662,10 @@ class Transfers:
         if transfer.speed > 0:
             self.total_bandwidth = max(0, self.total_bandwidth - transfer.speed)
 
-        if transfer.request_timer_id is not None:
-            events.cancel_scheduled(transfer.request_timer_id)
-            transfer.request_timer_id = None
+        self._cancel_transfer_timeout(transfer)
 
         transfer.speed = transfer.avg_speed
-        transfer.sock = None
-        transfer.token = None
+        transfer._clear_attempt()
 
         return True
 
