@@ -3138,12 +3138,7 @@ class Preferences(Dialog):
     def set_widget(widget, value):
 
         if isinstance(widget, Gtk.SpinButton):
-            try:
-                widget.set_value(value)
-
-            except TypeError:
-                # Not a numerical value
-                pass
+            Preferences._set_spin_value(widget, value)
 
         elif isinstance(widget, Gtk.Entry):
             if isinstance(value, (str, int)) and widget.get_text() != value:
@@ -3157,14 +3152,7 @@ class Preferences(Dialog):
             widget.set_active(value)
 
         elif isinstance(widget, Gtk.CheckButton):
-            try:
-                # Radio button
-                if isinstance(value, int) and value < len(widget.group_radios):
-                    widget.group_radios[value].set_active(True)
-
-            except (AttributeError, TypeError):
-                # Regular check button
-                widget.set_active(value)
+            Preferences._set_check_active(widget, value)
 
         elif isinstance(widget, ComboBox):
             if widget.entry is not None:
@@ -3176,28 +3164,51 @@ class Preferences(Dialog):
             widget.set_font(value)
 
         elif isinstance(widget, TreeView):
-            widget.freeze()
-
-            if isinstance(value, list):
-                for item in value:
-                    if isinstance(item, list):
-                        row = item
-                    else:
-                        row = [item]
-
-                    widget.add_row(row, select_row=False)
-
-            elif isinstance(value, dict):
-                for item1, item2 in value.items():
-                    widget.add_row([str(item1), str(item2)], select_row=False)
-
-            widget.unfreeze()
+            Preferences._set_tree_rows(widget, value)
 
         elif isinstance(widget, FileChooserButton):
             widget.set_path(value)
 
         elif isinstance(widget, Gtk.FontDialogButton):
             widget.set_font_desc(Pango.FontDescription.from_string(value))
+
+    @staticmethod
+    def _set_spin_value(widget, value):
+
+        try:
+            widget.set_value(value)
+
+        except TypeError:
+            # Not a numerical value
+            pass
+
+    @staticmethod
+    def _set_check_active(widget, value):
+
+        try:
+            # Radio button
+            if isinstance(value, int) and value < len(widget.group_radios):
+                widget.group_radios[value].set_active(True)
+
+        except (AttributeError, TypeError):
+            # Regular check button
+            widget.set_active(value)
+
+    @staticmethod
+    def _set_tree_rows(widget, value):
+
+        widget.freeze()
+
+        if isinstance(value, list):
+            for item in value:
+                row = item if isinstance(item, list) else [item]
+                widget.add_row(row, select_row=False)
+
+        elif isinstance(value, dict):
+            for label, item in value.items():
+                widget.add_row([str(label), str(item)], select_row=False)
+
+        widget.unfreeze()
 
     def set_settings(self):
 
