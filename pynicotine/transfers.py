@@ -30,6 +30,7 @@ import time
 
 from ast import literal_eval
 from collections import defaultdict
+from collections import namedtuple
 from os.path import normpath
 
 from pynicotine.config import config
@@ -99,6 +100,43 @@ class Transfer:
 
         if file_attributes is None:
             self.file_attributes = {}
+
+
+class _StoredTransferRow(namedtuple("_StoredTransferRow", (
+    "username", "virtual_path", "folder_path", "status", "size",
+    "current_byte_offset", "file_attributes", "legacy_duration"
+))):
+    """Names for the fields in the current and legacy transfer files."""
+
+    __slots__ = ()
+
+    @classmethod
+    def from_sequence(cls, row):
+        if len(row) < 3:
+            return None
+
+        field_count = len(cls._fields)
+        available = min(len(row), field_count)
+        values = [row[index] for index in range(available)]
+        values.extend([None] * (field_count - available))
+        return cls(*values)
+
+    @classmethod
+    def from_transfer(cls, transfer):
+        return cls(
+            username=transfer.username,
+            virtual_path=transfer.virtual_path,
+            folder_path=transfer.folder_path,
+            status=transfer.status,
+            size=transfer.size,
+            current_byte_offset=transfer.current_byte_offset,
+            file_attributes=transfer.file_attributes,
+            legacy_duration=None
+        )
+
+    def to_file_list(self):
+        # Current files put duration in file_attributes. The extra field is read-only.
+        return list(self[:-1])
 
 
 class Transfers:
@@ -206,12 +244,9 @@ class Transfers:
     def _load_transfers(self):
         raise NotImplementedError
 
-    def _load_file_attributes(self, num_attributes, transfer_row):
-
-        if num_attributes < 7:
-            return None
-
-        loaded_file_attributes = transfer_row[6]
+    @staticmethod
+    def _load_file_attributes(transfer_row):
+        loaded_file_attributes = transfer_row.file_attributes
 
         if not loaded_file_attributes:
             return None
@@ -243,10 +278,7 @@ class Transfers:
             # No valid bitrate value found
             pass
 
-        if num_attributes < 8:
-            return file_attributes
-
-        loaded_length = str(transfer_row[7])
+        loaded_length = str(transfer_row.legacy_duration)
 
         if ":" not in loaded_length:
             return file_attributes
@@ -271,24 +303,22 @@ class Transfers:
         allowed_statuses = {TransferStatus.PAUSED, TransferStatus.FILTERED, TransferStatus.FINISHED}
         normalized_paths = {}
 
-        for transfer_row in transfer_rows:
-            num_attributes = len(transfer_row)
-
-            if num_attributes < 3:
+        for raw_row in transfer_rows:
+            transfer_row = _StoredTransferRow.from_sequence(raw_row)
+            if transfer_row is None:
                 continue
 
-            # Username / virtual path / folder path
-            username = transfer_row[0]
+            username = transfer_row.username
 
             if not isinstance(username, str):
                 continue
 
-            virtual_path = transfer_row[1]
+            virtual_path = transfer_row.virtual_path
 
             if not isinstance(virtual_path, str):
                 continue
 
-            folder_path = transfer_row[2]
+            folder_path = transfer_row.folder_path
 
             if not isinstance(folder_path, str):
                 continue
@@ -300,11 +330,7 @@ class Transfers:
                 else:
                     folder_path = normalized_paths[folder_path]
 
-            # Status
-            status = None
-
-            if num_attributes >= 4:
-                status = transfer_row[3]
+            status = transfer_row.status
 
             if status == "Aborted":
                 status = TransferStatus.PAUSED
@@ -319,28 +345,22 @@ class Transfers:
             size = 0
             current_byte_offset = None
 
-            if num_attributes >= 5:
-                loaded_size = transfer_row[4]
+            if transfer_row.size:
+                try:
+                    size = transfer_row.size // 1
 
-                if loaded_size:
-                    try:
-                        size = loaded_size // 1
+                except TypeError:
+                    pass
 
-                    except TypeError:
-                        pass
+            if transfer_row.current_byte_offset:
+                try:
+                    current_byte_offset = transfer_row.current_byte_offset // 1
 
-            if num_attributes >= 6:
-                loaded_byte_offset = transfer_row[5]
-
-                if loaded_byte_offset:
-                    try:
-                        current_byte_offset = loaded_byte_offset // 1
-
-                    except TypeError:
-                        pass
+                except TypeError:
+                    pass
 
             # File attributes
-            file_attributes = self._load_file_attributes(num_attributes, transfer_row)
+            file_attributes = self._load_file_attributes(transfer_row)
 
             yield (
                 Transfer(
@@ -613,10 +633,7 @@ class Transfers:
     def _iter_transfer_rows(self):
         """Get a list of transfers to dump to file."""
         for transfer in self.transfers.values():
-            yield [
-                transfer.username, transfer.virtual_path, transfer.folder_path, transfer.status, transfer.size,
-                transfer.current_byte_offset, transfer.file_attributes
-            ]
+            yield _StoredTransferRow.from_transfer(transfer).to_file_list()
 
     def _save_transfers_callback(self, file_handle):
 
