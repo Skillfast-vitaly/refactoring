@@ -17,6 +17,7 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import os
+from enum import Enum
 
 import gi
 from gi.repository import Gtk
@@ -506,6 +507,12 @@ class SpellChecker:
         self.__dict__.clear()
 
 
+class _SearchMode(str, Enum):
+    TYPING = "typing"
+    PREVIOUS = "previous"
+    NEXT = "next"
+
+
 class TextSearchBar:
 
     def __init__(self, textview, search_bar, controller_widget=None, focus_widget=None,
@@ -577,17 +584,19 @@ class TextSearchBar:
 
         text_buffer = self.textview.get_buffer()
         query = self.entry.get_text()
+        is_typing = search_type == _SearchMode.TYPING
+        is_previous = search_type == _SearchMode.PREVIOUS
 
         self.textview.emit("select-all", False)
 
-        if search_type == "typing":
-            start, end = text_buffer.get_bounds()
+        if is_typing:
+            start, _end = text_buffer.get_bounds()
             iterator = start
         else:
             current = text_buffer.get_mark("insert")
             iterator = text_buffer.get_iter_at_mark(current)
 
-        if search_type == "previous":
+        if is_previous:
             match = iterator.backward_search(
                 query, Gtk.TextSearchFlags.TEXT_ONLY | Gtk.TextSearchFlags.CASE_INSENSITIVE, limit=None)
         else:
@@ -597,7 +606,7 @@ class TextSearchBar:
         if match is not None and len(match) == 2:
             match_start, match_end = match
 
-            if search_type == "previous":
+            if is_previous:
                 text_buffer.place_cursor(match_start)
                 text_buffer.select_range(match_start, match_end)
             else:
@@ -606,25 +615,25 @@ class TextSearchBar:
 
             self.textview.scroll_to_iter(match_start, 0, False, 0.5, 0.5)
 
-        elif not restarted and search_type != "typing":
+        elif not restarted and not is_typing:
             start, end = text_buffer.get_bounds()
 
-            if search_type == "previous":
+            if is_previous:
                 text_buffer.place_cursor(end)
-            elif search_type == "next":
+            elif search_type == _SearchMode.NEXT:
                 text_buffer.place_cursor(start)
 
             self.on_search_match(search_type, restarted=True)
 
     def on_search_changed(self, *_args):
-        self.on_search_match(search_type="typing")
+        self.on_search_match(_SearchMode.TYPING)
 
     def on_search_previous_match(self, *_args):
-        self.on_search_match(search_type="previous")
+        self.on_search_match(_SearchMode.PREVIOUS)
         return True
 
     def on_search_next_match(self, *_args):
-        self.on_search_match(search_type="next")
+        self.on_search_match(_SearchMode.NEXT)
         return True
 
     def on_hide_search_accelerator(self, *_args):
