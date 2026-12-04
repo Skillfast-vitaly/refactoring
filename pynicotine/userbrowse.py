@@ -55,6 +55,19 @@ class BrowsedUser:
         self.private_folders.clear()
         self.num_folders = self.num_files = self.shared_size = None
 
+    def iter_matching_folders(self, requested_folder_path, recurse=False):
+
+        for folders in (self.public_folders, self.private_folders):
+            for folder_path, files in folders.items():
+                if (requested_folder_path != folder_path
+                        and not (recurse and folder_path.startswith(f"{requested_folder_path}\\"))):
+                    continue
+
+                yield folder_path, files
+
+                if not recurse:
+                    return
+
 
 class UserBrowse:
     __slots__ = ("users",)
@@ -189,17 +202,7 @@ class UserBrowse:
         return shares_folder
 
     def iter_matching_folders(self, requested_folder_path, browsed_user, recurse=False):
-
-        for folders in (browsed_user.public_folders, browsed_user.private_folders):
-            for folder_path, files in folders.items():
-                if (requested_folder_path != folder_path
-                        and not (recurse and folder_path.startswith(f"{requested_folder_path}\\"))):
-                    continue
-
-                yield folder_path, files
-
-                if not recurse:
-                    return
+        yield from browsed_user.iter_matching_folders(requested_folder_path, recurse=recurse)
 
     def load_shares_list_from_disk(self, file_path):
 
@@ -310,9 +313,7 @@ class UserBrowse:
 
         num_files = 0
 
-        for folder_path, files in self.iter_matching_folders(
-            requested_folder_path, browsed_user=self.users[username], recurse=recurse
-        ):
+        for _folder_path, files in self.users[username].iter_matching_folders(requested_folder_path, recurse=recurse):
             num_files += len(files)
 
         if check_num_files and num_files > 1000:
@@ -326,9 +327,7 @@ class UserBrowse:
             )
             return
 
-        for folder_path, files in self.iter_matching_folders(
-            requested_folder_path, browsed_user=self.users[username], recurse=recurse
-        ):
+        for folder_path, files in self.users[username].iter_matching_folders(requested_folder_path, recurse=recurse):
             # Get final download destination
             destination_folder_path = core.downloads.get_folder_destination(
                 username, folder_path, root_folder_path=requested_folder_path,
@@ -354,9 +353,7 @@ class UserBrowse:
         if not requested_folder_path or not username:
             return
 
-        for folder_path, files in self.iter_matching_folders(
-            requested_folder_path, browsed_user=local_browsed_user, recurse=recurse
-        ):
+        for folder_path, files in local_browsed_user.iter_matching_folders(requested_folder_path, recurse=recurse):
             for _code, basename, *_unused in files:
                 file_path = "\\".join([folder_path, basename])
                 core.uploads.enqueue_upload(username, file_path)
