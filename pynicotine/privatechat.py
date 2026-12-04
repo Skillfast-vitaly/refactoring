@@ -19,6 +19,7 @@
 import time
 
 import pynicotine
+from pynicotine.chatcompletion import refresh_chat_completions
 from pynicotine.config import config
 from pynicotine.core import core
 from pynicotine.events import events
@@ -344,17 +345,11 @@ class PrivateChat:
             self.away_message_users.add(username)
 
     def update_completions(self):
-
-        self.completions.clear()
-        self.completions.add(config.sections["server"]["login"])
-
-        if config.sections["words"]["roomnames"]:
-            self.completions.update(core.chatrooms.server_rooms)
-
-        if config.sections["words"]["buddies"]:
-            self.completions.update(core.buddies.users)
-
-        if config.sections["words"]["commands"]:
-            self.completions.update(core.pluginhandler.get_command_list("private_chat"))
+        refresh_chat_completions(
+            self.completions, config.sections,
+            get_rooms=lambda: core.chatrooms.server_rooms,
+            get_buddies=lambda: core.buddies.users,
+            get_commands=lambda: core.pluginhandler.get_command_list("private_chat")
+        )
 
         events.emit("private-chat-completions", self.completions.copy())

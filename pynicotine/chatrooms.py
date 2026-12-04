@@ -16,6 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+from pynicotine.chatcompletion import refresh_chat_completions
 from pynicotine.config import config
 from pynicotine.core import core
 from pynicotine.events import events
@@ -614,17 +615,11 @@ class ChatRooms:
         room_obj.tickers.pop(msg.user, None)
 
     def update_completions(self):
-
-        self.completions.clear()
-        self.completions.add(config.sections["server"]["login"])
-
-        if config.sections["words"]["roomnames"]:
-            self.completions.update(self.server_rooms)
-
-        if config.sections["words"]["buddies"]:
-            self.completions.update(core.buddies.users)
-
-        if config.sections["words"]["commands"]:
-            self.completions.update(core.pluginhandler.get_command_list("chatroom"))
+        refresh_chat_completions(
+            self.completions, config.sections,
+            get_rooms=lambda: self.server_rooms,
+            get_buddies=lambda: core.buddies.users,
+            get_commands=lambda: core.pluginhandler.get_command_list("chatroom")
+        )
 
         events.emit("room-completions", self.completions.copy())
