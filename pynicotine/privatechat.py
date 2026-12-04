@@ -33,9 +33,28 @@ from pynicotine.utils import censor_text
 from pynicotine.utils import find_whole_word
 
 
+class _AwayReplySession:
+    """Track which users have received an automatic reply in this away period."""
+
+    __slots__ = ("_replied_to",)
+
+    def __init__(self):
+        self._replied_to = set()
+
+    def reset(self):
+        self._replied_to.clear()
+
+    def reply_once(self, username, message, send_reply):
+        if username in self._replied_to:
+            return
+
+        send_reply(username, message)
+        self._replied_to.add(username)
+
+
 class PrivateChat:
-    __slots__ = ("completions", "private_message_queue", "away_message_users", "users",
-                 "_ctcp_query_times")
+    __slots__ = ("completions", "private_message_queue", "users",
+                 "_away_replies", "_ctcp_query_times")
 
     CTCP_VERSION = "\x01VERSION\x01"
     SERVER_USERNAME = "server"
@@ -44,8 +63,8 @@ class PrivateChat:
 
         self.completions = set()
         self.private_message_queue = {}
-        self.away_message_users = set()
         self.users = set()
+        self._away_replies = _AwayReplySession()
         self._ctcp_query_times = {}
 
         for event_name, callback in (
@@ -87,7 +106,7 @@ class PrivateChat:
     def _server_disconnect(self, _msg):
 
         self.private_message_queue.clear()
-        self.away_message_users.clear()
+        self._away_replies.reset()
         self._ctcp_query_times.clear()
 
         self.update_completions()
@@ -225,8 +244,7 @@ class PrivateChat:
         """Server code 7."""
 
         if msg.user == core.users.login_username and msg.status != UserStatus.AWAY:
-            # Reset list of users we've sent away messages to when the away session ends
-            self.away_message_users.clear()
+            self._away_replies.reset()
 
         if msg.status == UserStatus.OFFLINE:
             self.private_message_queue.pop(msg.user, None)
@@ -345,10 +363,8 @@ class PrivateChat:
 
         autoreply = config.sections["server"]["autoreply"]
 
-        if (autoreply and core.users.login_status == UserStatus.AWAY
-                and username not in self.away_message_users):
-            self.send_automatic_message(username, autoreply)
-            self.away_message_users.add(username)
+        if autoreply and core.users.login_status == UserStatus.AWAY:
+            self._away_replies.reply_once(username, autoreply, self.send_automatic_message)
 
     def update_completions(self):
         refresh_chat_completions(

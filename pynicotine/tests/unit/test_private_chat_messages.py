@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from pynicotine import privatechat
 from pynicotine.events import Events
@@ -134,6 +134,65 @@ class PrivateChatAdmissionTest(PrivateChatTestCase):
             folder_path="chat-logs", basename="peer", text="[peer] Rewritten", timestamp=123
         )
         self.plugins.incoming_private_chat_notification.assert_called_once_with("peer", "Rewritten")
+
+
+class PrivateChatAwayReplyTest(PrivateChatTestCase):
+    def setUp(self):
+        super().setUp()
+        self.settings.sections["server"]["autoreply"] = "I'm away"
+        self.users.login_status = UserStatus.AWAY
+        send_patch = patch.object(privatechat.PrivateChat, "send_automatic_message", autospec=True)
+        self.send_reply = send_patch.start()
+        self.addCleanup(send_patch.stop)
+
+    def test_sends_one_reply_per_sender(self):
+        self.users.addresses["second-peer"] = ("203.0.113.9", 3200)
+        self.chat._message_user(self.incoming_message())
+        self.chat._message_user(self.incoming_message(text="Again"))
+        self.chat._message_user(self.incoming_message(username="second-peer"))
+
+        self.assertEqual(self.send_reply.call_args_list, [
+            call(self.chat, "peer", "I'm away"), call(self.chat, "second-peer", "I'm away")
+        ])
+
+    def test_own_return_online_allows_a_reply_in_the_next_away_session(self):
+        self.chat._message_user(self.incoming_message())
+        self.users.login_status = UserStatus.ONLINE
+        self.chat._user_status(SimpleNamespace(user="local", status=UserStatus.ONLINE))
+        self.users.login_status = UserStatus.AWAY
+        self.chat._message_user(self.incoming_message())
+
+        self.assertEqual(self.send_reply.call_args_list, [call(self.chat, "peer", "I'm away")] * 2)
+
+    def test_peer_status_does_not_reset_own_session(self):
+        self.chat._message_user(self.incoming_message())
+        self.chat._user_status(SimpleNamespace(user="peer", status=UserStatus.ONLINE))
+        self.chat._message_user(self.incoming_message())
+
+        self.send_reply.assert_called_once_with(self.chat, "peer", "I'm away")
+
+    def test_disconnect_resets_previously_replied_senders(self):
+        self.chat._message_user(self.incoming_message())
+        self.chat._server_disconnect(None)
+        self.chat._message_user(self.incoming_message())
+
+        self.assertEqual(self.send_reply.call_args_list, [call(self.chat, "peer", "I'm away")] * 2)
+
+    def test_archived_message_does_not_send_or_consume_the_reply(self):
+        self.chat._message_user(self.incoming_message(is_new=False))
+        self.send_reply.assert_not_called()
+
+        self.chat._message_user(self.incoming_message())
+        self.send_reply.assert_called_once_with(self.chat, "peer", "I'm away")
+
+    def test_failed_reply_does_not_mark_sender_as_replied(self):
+        self.send_reply.side_effect = [RuntimeError("send failed"), None]
+
+        with self.assertRaises(RuntimeError):
+            self.chat._message_user(self.incoming_message())
+        self.chat._message_user(self.incoming_message())
+
+        self.assertEqual(self.send_reply.call_args_list, [call(self.chat, "peer", "I'm away")] * 2)
 
 
 if __name__ == "__main__":
