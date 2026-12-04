@@ -185,6 +185,26 @@ class Users:
         log.add_conn("Watching user %s in context '%s'. Active contexts: %s",
                      (username, context, watched_user.contexts))
 
+    def update_room_user(self, room_name, user_data):
+        """Track a room user and apply the profile supplied with the room event."""
+
+        username = user_data.username
+        self.watch_user(username, context=f"chatrooms_{room_name}", is_implicit=True)
+
+        watched_user = self.watched[username]
+        watched_user.upload_speed = user_data.avgspeed
+        watched_user.files = user_data.files
+        watched_user.folders = user_data.dirs
+        self.statuses[username] = user_data.status
+
+        # Request missing addresses for country lookup and filtering.
+        if username not in self.addresses:
+            self.request_ip_address(username)
+
+        # Prefer the locally determined country over the one in the room event.
+        if username in self.countries:
+            user_data.country = self.countries[username]
+
     def unwatch_user(self, username, context):
         """Tells the server we no longer wish to receive status updates for a
         user.
