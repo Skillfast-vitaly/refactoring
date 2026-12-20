@@ -1122,9 +1122,7 @@ class Uploads(Transfers):
         if upload is None:
             return
 
-        if upload.request_timer_id is not None:
-            events.cancel_scheduled(upload.request_timer_id)
-            upload.request_timer_id = None
+        self._cancel_transfer_timeout(upload)
 
         if upload.last_byte_offset is None:
             upload.last_byte_offset = offset
