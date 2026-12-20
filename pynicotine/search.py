@@ -21,6 +21,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+from collections import namedtuple
+from collections import OrderedDict
+from enum import Enum
 from itertools import islice
 from operator import itemgetter
 from shlex import shlex
@@ -43,6 +46,32 @@ from pynicotine.slskmessages import RoomSearch
 from pynicotine.slskmessages import UserSearch
 from pynicotine.slskmessages import WishlistSearch
 from pynicotine.utils import TRANSLATE_PUNCTUATION
+
+
+class SearchTarget(Enum):
+    NONE = 0
+    ROOM = 1
+    USERS = 2
+
+
+class SearchMode(namedtuple("SearchMode", ("plugin_event", "send_method", "target"))):
+    __slots__ = ()
+
+    def target_args(self, room, users):
+        if self.target is SearchTarget.ROOM:
+            return (room,)
+        if self.target is SearchTarget.USERS:
+            return (users,)
+        return ()
+
+
+SEARCH_MODES = OrderedDict((
+    ("global", SearchMode("outgoing_global_search_event", "do_global_search", SearchTarget.NONE)),
+    ("buddies", SearchMode("outgoing_buddy_search_event", "do_buddies_search", SearchTarget.NONE)),
+    ("rooms", SearchMode("outgoing_room_search_event", "do_rooms_search", SearchTarget.ROOM)),
+    ("user", SearchMode("outgoing_user_search_event", "do_peer_search", SearchTarget.USERS)),
+    ("wishlist", SearchMode("outgoing_wishlist_search_event", None, SearchTarget.NONE)),
+))
 
 
 class ParsedSearchTerm(NamedTuple):
@@ -351,45 +380,28 @@ class Search:
     def process_search_term(self, search_term, mode, room=None, users=None):
 
         search_term = search_term.strip()
+        search_mode = SEARCH_MODES.get(mode) if isinstance(mode, str) else None
 
-        if mode == "global":
-            feedback = core.pluginhandler.outgoing_global_search_event(search_term)
-
-            if feedback is not None:
-                search_term = feedback[0]
-
-        elif mode == "rooms":
-            if not room:
-                room = next(iter(config.defaults["server"]["autojoin"]), None)
-
-            feedback = core.pluginhandler.outgoing_room_search_event(room, search_term)
-
-            if feedback is not None:
-                room, search_term = feedback
-
-        elif mode == "buddies":
-            feedback = core.pluginhandler.outgoing_buddy_search_event(search_term)
-
-            if feedback is not None:
-                search_term = feedback[0]
-
-        elif mode == "user":
-            if not users:
-                users = [core.users.login_username]
-
-            feedback = core.pluginhandler.outgoing_user_search_event(users, search_term)
-
-            if feedback is not None:
-                users, search_term = feedback
-
-        elif mode == "wishlist":
-            feedback = core.pluginhandler.outgoing_wishlist_search_event(search_term)
-
-            if feedback is not None:
-                search_term = feedback[0]
-
-        else:
+        if search_mode is None:
             log.add("Unknown search mode, not using plugin system. Fix me!")
+            return search_term, room, users
+
+        if search_mode.target is SearchTarget.ROOM and not room:
+            room = next(iter(config.defaults["server"]["autojoin"]), None)
+        elif search_mode.target is SearchTarget.USERS and not users:
+            users = [core.users.login_username]
+
+        plugin_event = getattr(core.pluginhandler, search_mode.plugin_event)
+        feedback = plugin_event(*search_mode.target_args(room, users), search_term)
+        if feedback is None:
+            return search_term, room, users
+
+        if search_mode.target is SearchTarget.ROOM:
+            room, search_term = feedback
+        elif search_mode.target is SearchTarget.USERS:
+            users, search_term = feedback
+        else:
+            search_term = feedback[0]
 
         return search_term, room, users
 
@@ -414,17 +426,10 @@ class Search:
             del items[self.SEARCH_HISTORY_LIMIT:]
             config.write_configuration()
 
-        if mode == "global":
-            self.do_global_search(search.term_transmitted)
-
-        elif mode == "rooms":
-            self.do_rooms_search(search.term_transmitted, room)
-
-        elif mode == "buddies":
-            self.do_buddies_search(search.term_transmitted)
-
-        elif mode == "user":
-            self.do_peer_search(search.term_transmitted, users)
+        search_mode = SEARCH_MODES.get(mode) if isinstance(mode, str) else None
+        if search_mode is not None and search_mode.send_method is not None:
+            send = getattr(self, search_mode.send_method)
+            send(search.term_transmitted, *search_mode.target_args(room, users))
 
         events.emit("add-search", search.token, search, switch_page)
 
