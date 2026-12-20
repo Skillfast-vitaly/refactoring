@@ -155,7 +155,9 @@ class Plugin(BasePlugin):
     def user_stats_notification(self, user, stats):
         self.check_user(user, num_files=stats["files"], num_folders=stats["dirs"], source=stats["source"])
 
-    def upload_finished_notification(self, user, *_):
+    # Keep accepting legacy positional extras as well as both named paths from BasePlugin.
+    def upload_finished_notification(  # pylint: disable=keyword-arg-before-vararg
+            self, user, virtual_path=None, real_path=None, *_):
 
         if user not in self.probed_users:
             return
