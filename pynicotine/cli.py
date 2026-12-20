@@ -21,10 +21,14 @@ import sys
 import time
 
 from collections import deque
+from collections import namedtuple
 from getpass import getpass
 from threading import Thread
 
 from pynicotine.events import events
+
+
+Prompt = namedtuple("Prompt", ("message", "callback", "silent"))
 
 
 class CLIInputProcessor(Thread):
@@ -42,9 +46,7 @@ class CLIInputProcessor(Thread):
             pass
 
         self.has_custom_prompt = False
-        self.prompt_message = ""
-        self.prompt_callback = None
-        self.prompt_silent = False
+        self.prompt_request = None
 
     def run(self):
 
@@ -83,16 +85,15 @@ class CLIInputProcessor(Thread):
 
     def _handle_prompt(self):
 
-        callback = self.prompt_callback
-        input_func = getpass if self.prompt_silent else input
+        request = self.prompt_request
+        callback = request.callback if request else None
+        input_func = getpass if request and request.silent else input
         self.has_custom_prompt = (callback is not None)
 
-        user_input = input_func(self.prompt_message)
+        user_input = input_func(request.message if request else "")
 
         self.has_custom_prompt = False
-        self.prompt_message = ""
-        self.prompt_callback = None
-        self.prompt_silent = False
+        self.prompt_request = None
 
         events.emit("cli-prompt-finished")
 
@@ -144,9 +145,7 @@ class CLI:
         if not self._has_tty:
             return
 
-        self._input_processor.prompt_message = message
-        self._input_processor.prompt_callback = callback
-        self._input_processor.prompt_silent = is_silent
+        self._input_processor.prompt_request = Prompt(message, callback, is_silent)
 
     def _print_log_message(self, log_message):
 
