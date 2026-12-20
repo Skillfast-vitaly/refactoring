@@ -99,8 +99,9 @@ class Downloads(Transfers):
             update_limits=lambda: core.downloads.update_transfer_limits()
         )
 
-    def start(self):
-        self.init_transfers(core.downloads.transfers.values())
+    @property
+    def transfer_manager(self):
+        return core.downloads
 
     def destroy(self):
         self.download_speeds.destroy()
@@ -109,14 +110,8 @@ class Downloads(Transfers):
     def get_transfer_folder_path(self, transfer):
         return transfer.folder_path
 
-    def retry_selected_transfers(self):
-        core.downloads.retry_downloads(self.selected_transfers)
-
     def abort_selected_transfers(self):
         core.downloads.abort_transfers(self.selected_transfers)
-
-    def remove_selected_transfers(self):
-        core.downloads.clear_downloads(downloads=self.selected_transfers)
 
     def set_connection_stats(self, download_bandwidth=0, **_kwargs):
 

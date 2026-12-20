@@ -102,8 +102,9 @@ class Uploads(Transfers):
             update_limits=lambda: core.uploads.update_transfer_limits()
         )
 
-    def start(self):
-        self.init_transfers(core.uploads.transfers.values())
+    @property
+    def transfer_manager(self):
+        return core.uploads
 
     def destroy(self):
         self.upload_speeds.destroy()
@@ -119,14 +120,8 @@ class Uploads(Transfers):
 
         return transfer.folder_path
 
-    def retry_selected_transfers(self):
-        core.uploads.retry_uploads(self.selected_transfers)
-
     def abort_selected_transfers(self):
         core.uploads.abort_transfers(self.selected_transfers, denied_message="Cancelled")
-
-    def remove_selected_transfers(self):
-        core.uploads.clear_uploads(uploads=self.selected_transfers)
 
     def set_connection_stats(self, upload_bandwidth=0, **_kwargs):
 
