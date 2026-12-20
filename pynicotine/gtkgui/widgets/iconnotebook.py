@@ -265,6 +265,8 @@ class IconNotebook:
     - Dropdown menu for unread tabs
     """
 
+    TAB_TEXT_LIMIT = 25
+
     def __init__(self, window, parent, parent_page=None, switch_page_callback=None, reorder_page_callback=None):
 
         self.window = window
@@ -397,7 +399,8 @@ class IconNotebook:
                     position=None):
 
         full_text = text
-        text = (text[:25] + "…") if len(text) > 25 else text
+        if len(text) > self.TAB_TEXT_LIMIT:
+            text = text[:self.TAB_TEXT_LIMIT] + "…"
 
         self.tab_labels[page] = tab_label = TabLabel(
             text, full_text, close_button_visible=config.sections["ui"]["tabclosers"], close_callback=close_callback)
