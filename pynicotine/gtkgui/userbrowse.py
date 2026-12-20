@@ -214,6 +214,7 @@ class UserBrowses(IconNotebook):
 
 
 class UserBrowse:
+    PATH_LABEL_WIDTH = 10
 
     def __init__(self, userbrowses, user):
 
@@ -707,8 +708,8 @@ class UserBrowse:
                 else:
                     self.path_bar.add(label)     # pylint: disable=no-member
 
-            if len(folder) > 10:
-                width_chars = 10
+            if len(folder) > self.PATH_LABEL_WIDTH:
+                width_chars = self.PATH_LABEL_WIDTH
                 ellipsize = Pango.EllipsizeMode.END
             else:
                 width_chars = -1
