@@ -345,7 +345,7 @@ class Searches(IconNotebook):
 
     def add_filter_history_item(self, filter_id, value):
         for page in self.pages.values():
-            page.add_filter_history_item(filter_id, value)
+            page.filter_history.insert(filter_id, value)
 
     def clear_filter_history(self):
 
@@ -358,7 +358,7 @@ class Searches(IconNotebook):
         # Update filters in search tabs
         for page in self.pages.values():
             page.filters_undo = page.FILTERS_EMPTY
-            page.populate_filter_history()
+            page.filter_history.populate()
 
     def file_search_response(self, msg):
 
@@ -398,7 +398,7 @@ class Searches(IconNotebook):
         self.window.search_title.set_sensitive(False)
 
 
-class Search:
+class _FilterHistory:
 
     FILTER_PRESETS = {
         "filterbr": ("!0", "128 <=192", ">192 <320", "=320", ">320"),
@@ -406,6 +406,85 @@ class Search:
         "filtertype": ("audio", "image", "video", "document", "text", "archive", "!executable", "audio image text"),
         "filterlength": (">15:00", ">8:00 <=15:00", ">5:00 <=8:00", ">2:00 <=5:00", "<=2:00")
     }
+
+    def __init__(self, comboboxes, notify):
+        self.comboboxes = comboboxes
+        self.notify = notify
+
+    def populate(self):
+
+        for filter_id, widget in self.comboboxes.items():
+            widget.freeze()
+            widget.clear()
+
+            presets = self.FILTER_PRESETS.get(filter_id)
+            filter_history = config.sections["searches"][filter_id]
+
+            if presets:
+                for index, value in enumerate(presets):
+                    widget.append(value, item_id=f"preset_{index}")
+
+                if filter_history:
+                    widget.append("")  # Separator
+
+            for value in islice(filter_history, core.search.RESULT_FILTER_HISTORY_LIMIT):
+                widget.append(value)
+
+            widget.unfreeze()
+
+    def insert(self, filter_id, value):
+
+        combobox = self.comboboxes[filter_id]
+        position = len(self.FILTER_PRESETS.get(filter_id, ()))
+
+        combobox.freeze()
+
+        if position:
+            # Separator item
+            if position == combobox.get_num_items():
+                combobox.append("")
+
+            position += 1
+
+        num_items_limit = core.search.RESULT_FILTER_HISTORY_LIMIT + position
+
+        combobox.remove_id(value)
+        combobox.insert(position=position, item=value)
+
+        while combobox.get_num_items() > num_items_limit:
+            combobox.remove_pos(-1)
+
+        combobox.unfreeze()
+
+    def push(self, filter_id, value):
+
+        if not value:
+            return
+
+        history = config.sections["searches"].get(filter_id)
+
+        if history is None:
+            # Button filters do not store history
+            return
+
+        if history and history[0] == value:
+            # Most recent item selected, nothing to do
+            return
+
+        if value in history:
+            history.remove(value)
+
+        elif len(history) >= core.search.RESULT_FILTER_HISTORY_LIMIT:
+            del history[-1]
+
+        history.insert(0, value)
+        config.write_configuration()
+
+        self.notify(filter_id, value)
+
+
+class Search:
+
     FILTERS_EMPTY = {
         "filterin": (None, ""),
         "filterout": (None, ""),
@@ -694,7 +773,8 @@ class Search:
                 add_css_class(combobox.dropdown, "dropdown-scrollbar")
 
         self.filters_button.set_active(config.sections["searches"]["filters_visible"])
-        self.populate_filter_history()
+        self.filter_history = _FilterHistory(self.filter_comboboxes, searches.add_filter_history_item)
+        self.filter_history.populate()
         self.populate_default_filters()
 
         # Wishlist
@@ -735,27 +815,6 @@ class Search:
         icon_args = (Gtk.IconSize.BUTTON,) if GTK_API_VERSION == 3 else ()  # pylint: disable=no-member
         self.clear_undo_filters_button.set_tooltip_text(tooltip_text)
         self.clear_undo_filters_icon.set_from_icon_name(icon_name, *icon_args)
-
-    def populate_filter_history(self):
-
-        for filter_id, widget in self.filter_comboboxes.items():
-            widget.freeze()
-            widget.clear()
-
-            presets = self.FILTER_PRESETS.get(filter_id)
-            filter_history = config.sections["searches"][filter_id]
-
-            if presets:
-                for index, value in enumerate(presets):
-                    widget.append(value, item_id=f"preset_{index}")
-
-                if filter_history:
-                    widget.append("")  # Separator
-
-            for value in islice(filter_history, core.search.RESULT_FILTER_HISTORY_LIMIT):
-                widget.append(value)
-
-            widget.unfreeze()
 
     def populate_default_filters(self):
 
@@ -1058,56 +1117,6 @@ class Search:
         return iterator
 
     # Result Filters #
-
-    def add_filter_history_item(self, filter_id, value):
-
-        combobox = self.filter_comboboxes[filter_id]
-        position = len(self.FILTER_PRESETS.get(filter_id, ()))
-
-        combobox.freeze()
-
-        if position:
-            # Separator item
-            if position == combobox.get_num_items():
-                combobox.append("")
-
-            position += 1
-
-        num_items_limit = core.search.RESULT_FILTER_HISTORY_LIMIT + position
-
-        combobox.remove_id(value)
-        combobox.insert(position=position, item=value)
-
-        while combobox.get_num_items() > num_items_limit:
-            combobox.remove_pos(-1)
-
-        combobox.unfreeze()
-
-    def push_history(self, filter_id, value):
-
-        if not value:
-            return
-
-        history = config.sections["searches"].get(filter_id)
-
-        if history is None:
-            # Button filters do not store history
-            return
-
-        if history and history[0] == value:
-            # Most recent item selected, nothing to do
-            return
-
-        if value in history:
-            history.remove(value)
-
-        elif len(history) >= core.search.RESULT_FILTER_HISTORY_LIMIT:
-            del history[-1]
-
-        history.insert(0, value)
-        config.write_configuration()
-
-        self.searches.add_filter_history_item(filter_id, value)
 
     @staticmethod
     def check_country(result_filter, value):
@@ -1739,7 +1748,7 @@ class Search:
             if not h_value:
                 continue
 
-            self.push_history(filter_id, h_value)
+            self.filter_history.push(filter_id, h_value)
             self.active_filter_count += 1
 
         # Apply the new filters
