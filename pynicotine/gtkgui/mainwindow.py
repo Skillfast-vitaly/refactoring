@@ -39,11 +39,12 @@ from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.application import GTK_MINOR_VERSION
 from pynicotine.gtkgui.buddies import Buddies
 from pynicotine.gtkgui.chatrooms import ChatRooms
-from pynicotine.gtkgui.downloads import Downloads
+from pynicotine.gtkgui.downloads import DownloadActions
 from pynicotine.gtkgui.interests import Interests
 from pynicotine.gtkgui.privatechat import PrivateChats
 from pynicotine.gtkgui.search import Searches
-from pynicotine.gtkgui.uploads import Uploads
+from pynicotine.gtkgui.transfers import Transfers
+from pynicotine.gtkgui.uploads import UploadActions
 from pynicotine.gtkgui.userbrowse import UserBrowses
 from pynicotine.gtkgui.userinfo import UserInfos
 from pynicotine.gtkgui.widgets import ui
@@ -321,8 +322,8 @@ class MainWindow(Window):
         self.interests = Interests(self)
         self.chatrooms = ChatRooms(self)
         self.search = Searches(self)
-        self.downloads = Downloads(self)
-        self.uploads = Uploads(self)
+        self.downloads = Transfers(self, "download", DownloadActions())
+        self.uploads = Transfers(self, "upload", UploadActions())
         self.buddies = Buddies(self)
         self.privatechat = PrivateChats(self)
         self.userinfo = UserInfos(self)
