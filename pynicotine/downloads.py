@@ -93,12 +93,13 @@ class Downloads(Transfers):
     __slots__ = ("_download_filter_regex", "_requested_folders", "_requested_folder_token",
                  "_folder_basename_byte_limits", "_pending_queue_messages", "_download_queue_timer_id",
                  "_retry_connection_downloads_timer_id", "_retry_io_downloads_timer_id",
-                 "_completion_actions")
+                 "_completion_actions", "_user_queue_limits")
 
     def __init__(self):
 
         super().__init__(name="downloads")
 
+        self._user_queue_limits = defaultdict(int)
         self._download_filter_regex = None
         self._completion_actions = DownloadCompletionActions(config, core)
 
@@ -164,6 +165,7 @@ class Downloads(Transfers):
     def _server_disconnect(self, msg):
 
         super()._server_disconnect(msg)
+        self._user_queue_limits.clear()
 
         for timer_id in (
             self._download_queue_timer_id,
