@@ -134,6 +134,9 @@ class PrivateChat:
         for username in self.users.copy():
             self.remove_user(username, is_permanent)
 
+    def clear_messages(self, target):
+        self.clear_private_messages(target)
+
     def clear_private_messages(self, username):
         events.emit("clear-private-messages", username)
 

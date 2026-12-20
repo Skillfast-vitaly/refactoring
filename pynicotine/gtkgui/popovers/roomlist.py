@@ -17,7 +17,6 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 from gi.repository import GObject
-from gi.repository import Gtk
 from gi.repository import Pango
 
 from pynicotine.config import config
@@ -26,6 +25,7 @@ from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.widgets import ui
 from pynicotine.gtkgui.widgets.accelerator import Accelerator
+from pynicotine.gtkgui.widgets.accelerator import create_click_gesture
 from pynicotine.gtkgui.widgets.popover import Popover
 from pynicotine.gtkgui.widgets.popupmenu import PopupMenu
 from pynicotine.gtkgui.widgets.textentry import CompletionEntry
@@ -97,12 +97,9 @@ class RoomList(Popover):
         for toggle in (self.public_feed_toggle, self.private_room_toggle):
             parent = next(iter(toggle.get_parent()))
 
-            if GTK_API_VERSION >= 4:
-                parent.gesture_click = Gtk.GestureClick()
-                parent.add_controller(parent.gesture_click)
-            else:
+            if GTK_API_VERSION < 4:
                 parent.set_has_window(True)
-                parent.gesture_click = Gtk.GestureMultiPress(widget=parent)
+            parent.gesture_click = create_click_gesture(parent)
 
             parent.gesture_click.connect("released", self.on_toggle_label_pressed, toggle)
 

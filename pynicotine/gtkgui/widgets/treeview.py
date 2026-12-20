@@ -34,6 +34,7 @@ from pynicotine.core import core
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.widgets import clipboard
 from pynicotine.gtkgui.widgets.accelerator import Accelerator
+from pynicotine.gtkgui.widgets.accelerator import create_click_gesture
 from pynicotine.gtkgui.widgets.popupmenu import PopupMenu
 from pynicotine.gtkgui.widgets.theme import FILE_TYPE_ICON_LABELS
 from pynicotine.gtkgui.widgets.theme import USER_STATUS_ICON_LABELS
@@ -51,6 +52,7 @@ class TreeView:
         self.widget = Gtk.TreeView(fixed_height_mode=True, has_tooltip=True, visible=True)
         self.widget.x_pos = None
         self.model = None
+        self._insert_values = None
         self.multi_select = multi_select
         self.iterators = {}
         self.has_tree = has_tree
@@ -147,11 +149,18 @@ class TreeView:
         gtk_module = gi.module.get_introspection_module("Gtk")
         model_class = gtk_module.TreeStore if self.has_tree else gtk_module.ListStore
 
-        if hasattr(gtk_module.ListStore, "insert_with_valuesv"):
-            gtk_module.ListStore.insert_with_values = gtk_module.ListStore.insert_with_valuesv
-
         self.model = model_class()
         self.model.set_column_types(self._data_types)
+
+        if self.has_tree:
+            self._insert_values = self.model.insert_with_values
+        else:
+            insert = getattr(self.model, "insert_with_valuesv", None) or self.model.insert_with_values
+
+            def insert_flat_row(_parent, position, columns, values):
+                return insert(position, columns, values)
+
+            self._insert_values = insert_flat_row
 
         if self._sort_column is not None and self._sort_type is not None:
             self.model.set_sort_column_id(self._sort_column, self._sort_type)
@@ -373,11 +382,7 @@ class TreeView:
 
             column_header = column.get_button()
 
-            if GTK_API_VERSION >= 4:
-                gesture_click = Gtk.GestureClick()
-                column_header.add_controller(gesture_click)  # pylint: disable=no-member
-            else:
-                gesture_click = Gtk.GestureMultiPress(widget=column_header)
+            gesture_click = create_click_gesture(column_header)
 
             gesture_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
             gesture_click.connect("released", self.on_column_header_pressed, column_id, sort_column_id)
@@ -532,15 +537,8 @@ class TreeView:
             value_columns.append(index)
             included_values.append(value)
 
-        if self.has_tree:
-            self.iterators[key] = iterator = self.model.insert_with_values(
-                parent_iterator, position, value_columns, included_values
-            )
-        else:
-            self.iterators[key] = iterator = self.model.insert_with_values(
-                position, value_columns, included_values
-            )
-
+        iterator = self._insert_values(parent_iterator, position, value_columns, included_values)
+        self.iterators[key] = iterator
         self._iterator_keys[iterator] = key
 
         if select_row:

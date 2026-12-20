@@ -46,6 +46,7 @@ from pynicotine.gtkgui.dialogs.pluginsettings import PluginSettings
 from pynicotine.gtkgui.popovers.searchfilterhelp import create_search_filter_help
 from pynicotine.gtkgui.widgets import ui
 from pynicotine.gtkgui.widgets.accelerator import Accelerator
+from pynicotine.gtkgui.widgets.accelerator import create_click_gesture
 from pynicotine.gtkgui.widgets.combobox import ComboBox
 from pynicotine.gtkgui.widgets.dialogs import Dialog
 from pynicotine.gtkgui.widgets.dialogs import EntryDialog
@@ -1649,6 +1650,32 @@ class ChatsPage:
             del self.replacements[replacement]
 
 
+def _is_font_button(widget):
+    return isinstance(widget, Gtk.FontButton) or (
+        (GTK_API_VERSION, GTK_MINOR_VERSION) >= (4, 10) and isinstance(widget, Gtk.FontDialogButton)
+    )
+
+
+def _read_font(button):
+    if GTK_API_VERSION < 4:
+        return button.get_font()
+
+    description = button.get_font_desc()
+    return description.to_string() if description.get_family() else ""
+
+
+def _write_font(button, value="", *, reset=False):
+    if reset:
+        if GTK_API_VERSION >= 4:
+            button.set_font_desc(Pango.FontDescription())
+        else:
+            button.set_font("")
+    elif isinstance(button, Gtk.FontButton):
+        button.set_font(value)
+    else:
+        button.set_font_desc(Pango.FontDescription.from_string(value))
+
+
 class UserInterfacePage:
 
     def __init__(self, application):
@@ -2049,7 +2076,7 @@ class UserInterfacePage:
                 "trayicon": self.tray_icon_toggle.get_active(),
                 "startup_hidden": self.minimize_tray_startup_toggle.get_active(),
                 "language": self.language_combobox.get_selected_id(),
-                **{font_id: self.get_font(button) for font_id, button in self.font_buttons.items()},
+                **{font_id: _read_font(button) for font_id, button in self.font_buttons.items()},
                 "reverse_file_paths": self.reverse_file_paths_toggle.get_active(),
                 "file_size_unit": "B" if self.exact_file_sizes_toggle.get_active() else "",
                 "tabmain": self.tab_position_main_combobox.get_selected_id(),
@@ -2091,22 +2118,8 @@ class UserInterfacePage:
 
     # Fonts #
 
-    def get_font(self, button):
-
-        if GTK_API_VERSION >= 4:
-            font_desc = button.get_font_desc()
-            return font_desc.to_string() if font_desc.get_family() else ""
-
-        return button.get_font()
-
     def on_clear_font(self, _button, font_id):
-
-        font_button = self.font_buttons[font_id]
-
-        if GTK_API_VERSION >= 4:
-            font_button.set_font_desc(Pango.FontDescription())
-        else:
-            font_button.set_font("")
+        _write_font(self.font_buttons[font_id], reset=True)
 
     # Colors #
 
@@ -3138,17 +3151,14 @@ class Preferences(Dialog):
             else:
                 widget.set_selected_id(value)
 
-        elif isinstance(widget, Gtk.FontButton):
-            widget.set_font(value)
+        elif _is_font_button(widget):
+            _write_font(widget, value)
 
         elif isinstance(widget, TreeView):
             Preferences._set_tree_rows(widget, value)
 
         elif isinstance(widget, FileChooserButton):
             widget.set_path(value)
-
-        elif isinstance(widget, Gtk.FontDialogButton):
-            widget.set_font_desc(Pango.FontDescription.from_string(value))
 
     @staticmethod
     def _set_spin_value(widget, value):
@@ -3504,12 +3514,9 @@ class Preferences(Dialog):
                     switch_container = obj.get_parent()
                     switch_label = next(iter(switch_container))
 
-                    if GTK_API_VERSION >= 4:
-                        switch_label.gesture_click = Gtk.GestureClick()
-                        switch_label.add_controller(switch_label.gesture_click)
-                    else:
+                    if GTK_API_VERSION < 4:
                         switch_label.set_has_window(True)
-                        switch_label.gesture_click = Gtk.GestureMultiPress(widget=switch_label)
+                    switch_label.gesture_click = create_click_gesture(switch_label)
 
                     obj.set_receives_default(True)
                     switch_label.gesture_click.connect("released", self.on_toggle_label_pressed, obj)
@@ -3524,8 +3531,7 @@ class Preferences(Dialog):
                     else:
                         obj.connect("scroll-event", self.on_widget_scroll_event)
 
-                elif (isinstance(obj, Gtk.FontButton)
-                      or ((GTK_API_VERSION, GTK_MINOR_VERSION) >= (4, 10) and isinstance(obj, Gtk.FontDialogButton))):
+                elif _is_font_button(obj):
                     if GTK_API_VERSION >= 4:
                         inner_button = next(iter(obj))
                         font_button_container = next(iter(inner_button))

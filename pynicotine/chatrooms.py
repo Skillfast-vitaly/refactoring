@@ -227,6 +227,9 @@ class ChatRooms:
         room = room[:cls.ROOM_NAME_MAX_LENGTH]
         return room
 
+    def clear_messages(self, target):
+        self.clear_room_messages(target)
+
     def clear_room_messages(self, room):
         events.emit("clear-room-messages", room)
 
