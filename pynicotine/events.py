@@ -269,6 +269,21 @@ class Events:
 
         self._callbacks[event_name].append(function)
 
+    def remove_module_callbacks(self, module_name):
+        """Disconnect registered callbacks and cancel active timers owned by a module."""
+
+        def belongs_to_module(function):
+            return function.__module__ is not None and function.__module__.split(".", 1)[0] == module_name
+
+        for callbacks in self._callbacks.values():
+            for function in callbacks[:]:
+                if belongs_to_module(function):
+                    callbacks.remove(function)
+
+        for event_id, event in self._scheduler_events.copy().items():
+            if event.callback is not None and belongs_to_module(event.callback):
+                self.cancel_scheduled(event_id)
+
     def disconnect(self, event_name, function):
         self._callbacks[event_name].remove(function)
 

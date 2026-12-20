@@ -864,6 +864,20 @@ class Shares:
             cls.close_shares(share_dbs)
             raise exception
 
+    def iter_search_files(self, indices, *, include_buddy, include_trusted):
+        """Resolve search indices in public, buddy, then trusted order."""
+        public = self.share_dbs["public_files"]
+        buddies = self.share_dbs["buddy_files"]
+        trusted = self.share_dbs["trusted_files"]
+        for index in indices:
+            path = self.file_path_index[index]
+            if path in public:
+                yield PermissionLevel.PUBLIC, public[path]
+            elif include_buddy and path in buddies:
+                yield PermissionLevel.BUDDY, buddies[path]
+            elif include_trusted and path in trusted:
+                yield PermissionLevel.TRUSTED, trusted[path]
+
     def file_is_shared(self, username, virtual_path, real_path):
 
         log.add_transfer("Checking if file is shared: %s with real path %s",

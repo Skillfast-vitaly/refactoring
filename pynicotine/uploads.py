@@ -163,17 +163,7 @@ class Uploads(Transfers):
         if not username:
             return False
 
-        if username not in core.buddies.users:
-            return False
-
-        user_data = core.buddies.users[username]
-
-        # All users
-        if config.sections["transfers"]["preferfriends"]:
-            return True
-
-        # Only explicitly prioritized users
-        return bool(user_data.is_prioritized)
+        return core.buddies.has_priority(username, prefer_all=bool(config.sections["transfers"]["preferfriends"]))
 
     # Stats/Limits #
 
