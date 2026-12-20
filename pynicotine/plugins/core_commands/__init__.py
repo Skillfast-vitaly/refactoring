@@ -372,7 +372,7 @@ class Plugin(BasePlugin):
         if args:
             room = args
 
-        if room not in self.core.chatrooms.joined_rooms:
+        if not self.core.chatrooms.is_room_joined(room):
             self.output(_("Not joined in room %s") % room)
             return False
 
@@ -383,7 +383,7 @@ class Plugin(BasePlugin):
 
         room, text = args.split(maxsplit=1)
 
-        if room not in self.core.chatrooms.joined_rooms:
+        if not self.core.chatrooms.is_room_joined(room):
             self.output(_("Not joined in room %s") % room)
             return False
 

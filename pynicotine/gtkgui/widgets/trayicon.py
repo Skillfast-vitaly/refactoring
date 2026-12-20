@@ -145,9 +145,7 @@ class BaseImplementation:
     def _update_icon(self):
 
         # Check for highlights, and display highlight icon if there is a highlighted room or private chat
-        if (self.application.window
-                and (self.application.window.chatrooms.highlighted_rooms
-                     or self.application.window.privatechat.highlighted_users)):
+        if self.application.window and self.application.window.has_chat_highlights():
             icon_name = "msg"
 
         elif core.users.login_status == UserStatus.ONLINE:

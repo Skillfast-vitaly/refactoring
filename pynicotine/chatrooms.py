@@ -267,6 +267,9 @@ class ChatRooms:
     def remove_operator_from_private_room(self, room, username):
         core.send_message_to_server(PrivateRoomRemoveOperator(room, username))
 
+    def is_room_joined(self, room):
+        return room in self.joined_rooms
+
     def is_private_room_owned(self, room):
         private_room = self.private_rooms.get(room)
         return private_room is not None and private_room.owner == core.users.login_username
@@ -562,6 +565,9 @@ class ChatRooms:
         core.users.unwatch_user(username, context=f"chatrooms_{msg.room}")
 
         core.pluginhandler.user_leave_chatroom_notification(msg.room, username)
+
+    def has_room_user(self, room, username):
+        return username in self.joined_rooms[room].users
 
     def get_room_tickers(self, room):
         return self.joined_rooms[room].tickers.copy()

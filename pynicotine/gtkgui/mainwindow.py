@@ -401,6 +401,9 @@ class MainWindow(Window):
     def on_window_visible_changed(self, *_args):
         self.application.tray_icon.update()
 
+    def has_chat_highlights(self):
+        return bool(self.chatrooms.highlighted_rooms or self.privatechat.highlighted_users)
+
     def update_title(self):
 
         notification_text = ""
