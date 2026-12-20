@@ -213,8 +213,105 @@ class UserBrowses(IconNotebook):
             self.set_user_status(page.container, user, UserStatus.OFFLINE)
 
 
-class UserBrowse:
+class _FolderPathBar:
     PATH_LABEL_WIDTH = 10
+
+    def __init__(self, bar, container, tree, menu, show_menu):
+        self.path_bar = bar
+        self.path_bar_container = container
+        self.folder_tree_view = tree
+        self.folder_popup_menu = menu
+        self.on_folder_popup_menu = show_menu
+        container.get_hadjustment().connect("changed", self.on_path_bar_scroll)
+
+    def populate(self, folder_path=""):
+
+        for widget in list(self.path_bar):
+            self.path_bar.remove(widget)
+
+        if not folder_path:
+            return
+
+        folder_path_split = folder_path.split("\\")
+
+        for index, folder in enumerate(folder_path_split):
+            i_folder_path = "\\".join(folder_path_split[:index + 1])
+
+            if index:
+                label = Gtk.Label(label="\\", visible=True)
+
+                add_css_class(label, "dim-label")
+                add_css_class(label, "heading")
+
+                if GTK_API_VERSION >= 4:
+                    self.path_bar.append(label)  # pylint: disable=no-member
+                else:
+                    self.path_bar.add(label)     # pylint: disable=no-member
+
+            if len(folder) > self.PATH_LABEL_WIDTH:
+                width_chars = self.PATH_LABEL_WIDTH
+                ellipsize = Pango.EllipsizeMode.END
+            else:
+                width_chars = -1
+                ellipsize = Pango.EllipsizeMode.NONE
+
+            button_label = Gtk.Label(label=folder, ellipsize=ellipsize, width_chars=width_chars, visible=True)
+
+            if index == len(folder_path_split) - 1:
+                button = Gtk.MenuButton(visible=True)
+                self.folder_popup_menu.set_menu_button(button)
+                add_css_class(button_label, "heading")
+
+                if GTK_API_VERSION >= 4:
+                    button.set_child(button_label)                              # pylint: disable=no-member
+                    button.set_always_show_arrow(True)                          # pylint: disable=no-member
+                    button.set_has_frame(False)                                 # pylint: disable=no-member
+                    button.set_create_popup_func(self.on_folder_popup_menu)     # pylint: disable=no-member
+
+                    inner_button = next(iter(button))
+                    button_label.set_mnemonic_widget(inner_button)
+                else:
+                    box = Gtk.Box(spacing=6, visible=True)
+                    arrow_icon = Gtk.Image(icon_name="pan-down-symbolic", visible=True)
+                    box.add(button_label)                                       # pylint: disable=no-member
+                    box.add(arrow_icon)                                         # pylint: disable=no-member
+
+                    button.add(box)                                             # pylint: disable=no-member
+                    button.connect("clicked", self.on_folder_popup_menu)
+
+                    button_label.set_mnemonic_widget(button)
+            else:
+                button = Gtk.Button(child=button_label, visible=True)
+                button.connect("clicked", self.on_path_bar_clicked, i_folder_path)
+                add_css_class(button_label, "normal")
+
+                button_label.set_mnemonic_widget(button)
+
+            add_css_class(button, "flat")
+            remove_css_class(button, "text-button")
+
+            if GTK_API_VERSION >= 4:
+                self.path_bar.append(button)  # pylint: disable=no-member
+            else:
+                self.path_bar.add(button)     # pylint: disable=no-member
+
+    def on_path_bar_clicked(self, _button, folder_path):
+
+        iterator = self.folder_tree_view.iterators.get(folder_path)
+
+        if iterator:
+            self.folder_tree_view.select_row(iterator)
+            self.folder_tree_view.grab_focus()
+
+    def on_path_bar_scroll(self, adjustment, *_args):
+
+        adjustment_end = (adjustment.get_upper() - adjustment.get_page_size())
+
+        if adjustment.get_value() < adjustment_end:
+            self.path_bar_container.emit("scroll-child", Gtk.ScrollType.END, True)
+
+
+class UserBrowse:
 
     def __init__(self, userbrowses, user):
 
@@ -252,7 +349,6 @@ class UserBrowse:
         self.folder_search = FolderBrowseSearch()
 
         self.info_bar = InfoBar(parent=self.info_bar_container, button=self.retry_button)
-        self.path_bar_container.get_hadjustment().connect("changed", self.on_path_bar_scroll)
 
         # Setup folder_tree_view
         self.folder_tree_view = TreeView(
@@ -286,6 +382,9 @@ class UserBrowse:
 
         self.folder_popup_menu = PopupMenu(self.window.application, self.folder_tree_view.widget,
                                            self.on_folder_popup_menu)
+        self.folder_path_bar = _FolderPathBar(
+            self.path_bar, self.path_bar_container, self.folder_tree_view, self.folder_popup_menu, self.on_folder_popup_menu
+        )
 
         if user == config.sections["server"]["login"]:
             self.folder_popup_menu.add_items(
@@ -472,7 +571,7 @@ class UserBrowse:
         self.folder_search.clear_matches()
 
         self.active_folder_path = None
-        self.populate_path_bar()
+        self.folder_path_bar.populate()
         self.selected_files.clear()
 
         self.folder_tree_view.clear()
@@ -684,77 +783,6 @@ class UserBrowse:
         self.refresh_button.set_sensitive(True)
         self.save_button.set_sensitive(not self.folder_tree_view.is_empty())
 
-    def populate_path_bar(self, folder_path=""):
-
-        for widget in list(self.path_bar):
-            self.path_bar.remove(widget)
-
-        if not folder_path:
-            return
-
-        folder_path_split = folder_path.split("\\")
-
-        for index, folder in enumerate(folder_path_split):
-            i_folder_path = "\\".join(folder_path_split[:index + 1])
-
-            if index:
-                label = Gtk.Label(label="\\", visible=True)
-
-                add_css_class(label, "dim-label")
-                add_css_class(label, "heading")
-
-                if GTK_API_VERSION >= 4:
-                    self.path_bar.append(label)  # pylint: disable=no-member
-                else:
-                    self.path_bar.add(label)     # pylint: disable=no-member
-
-            if len(folder) > self.PATH_LABEL_WIDTH:
-                width_chars = self.PATH_LABEL_WIDTH
-                ellipsize = Pango.EllipsizeMode.END
-            else:
-                width_chars = -1
-                ellipsize = Pango.EllipsizeMode.NONE
-
-            button_label = Gtk.Label(label=folder, ellipsize=ellipsize, width_chars=width_chars, visible=True)
-
-            if index == len(folder_path_split) - 1:
-                button = Gtk.MenuButton(visible=True)
-                self.folder_popup_menu.set_menu_button(button)
-                add_css_class(button_label, "heading")
-
-                if GTK_API_VERSION >= 4:
-                    button.set_child(button_label)                              # pylint: disable=no-member
-                    button.set_always_show_arrow(True)                          # pylint: disable=no-member
-                    button.set_has_frame(False)                                 # pylint: disable=no-member
-                    button.set_create_popup_func(self.on_folder_popup_menu)     # pylint: disable=no-member
-
-                    inner_button = next(iter(button))
-                    button_label.set_mnemonic_widget(inner_button)
-                else:
-                    box = Gtk.Box(spacing=6, visible=True)
-                    arrow_icon = Gtk.Image(icon_name="pan-down-symbolic", visible=True)
-                    box.add(button_label)                                       # pylint: disable=no-member
-                    box.add(arrow_icon)                                         # pylint: disable=no-member
-
-                    button.add(box)                                             # pylint: disable=no-member
-                    button.connect("clicked", self.on_folder_popup_menu)
-
-                    button_label.set_mnemonic_widget(button)
-            else:
-                button = Gtk.Button(child=button_label, visible=True)
-                button.connect("clicked", self.on_path_bar_clicked, i_folder_path)
-                add_css_class(button_label, "normal")
-
-                button_label.set_mnemonic_widget(button)
-
-            add_css_class(button, "flat")
-            remove_css_class(button, "text-button")
-
-            if GTK_API_VERSION >= 4:
-                self.path_bar.append(button)  # pylint: disable=no-member
-            else:
-                self.path_bar.add(button)     # pylint: disable=no-member
-
     def set_active_folder(self, folder_path):
 
         if self.active_folder_path == folder_path:
@@ -766,7 +794,7 @@ class UserBrowse:
             # Redundant row selection event when closing tab, prevent crash
             return
 
-        self.populate_path_bar(folder_path)
+        self.folder_path_bar.populate(folder_path)
         self.file_list_view.clear()
 
         self.active_folder_path = folder_path
@@ -1400,21 +1428,6 @@ class UserBrowse:
         if self.indeterminate_progress:
             self.indeterminate_progress = False
             progress_bar.set_fraction(0.0)
-
-    def on_path_bar_clicked(self, _button, folder_path):
-
-        iterator = self.folder_tree_view.iterators.get(folder_path)
-
-        if iterator:
-            self.folder_tree_view.select_row(iterator)
-            self.folder_tree_view.grab_focus()
-
-    def on_path_bar_scroll(self, adjustment, *_args):
-
-        adjustment_end = (adjustment.get_upper() - adjustment.get_page_size())
-
-        if adjustment.get_value() < adjustment_end:
-            self.path_bar_container.emit("scroll-child", Gtk.ScrollType.END, True)
 
     def on_expand(self, *_args):
 
