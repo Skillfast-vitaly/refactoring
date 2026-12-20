@@ -214,7 +214,7 @@ class _StoredTransferRow(namedtuple("_StoredTransferRow", (
 class Transfers:
     __slots__ = ("transfers", "queued_transfers", "queued_users", "active_users",
                  "failed_users", "transfers_file_path", "total_bandwidth", "_name",
-                 "_allow_saving_transfers", "_online_users", "_user_queue_limits",
+                 "_allow_saving_transfers", "_online_users",
                  "_user_queue_sizes")
 
     def __init__(self, name):
@@ -230,7 +230,6 @@ class Transfers:
         self._name = name
         self._allow_saving_transfers = False
         self._online_users = set()
-        self._user_queue_limits = defaultdict(int)
         self._user_queue_sizes = defaultdict(int)
 
         for event_name, callback in (
@@ -281,7 +280,6 @@ class Transfers:
         self.queued_users.clear()
         self.active_users.clear()
         self._online_users.clear()
-        self._user_queue_limits.clear()
         self._user_queue_sizes.clear()
 
         self.total_bandwidth = 0
