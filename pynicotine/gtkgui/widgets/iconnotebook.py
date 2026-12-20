@@ -424,9 +424,6 @@ class IconNotebook:
             status = core.users.statuses.get(user, UserStatus.OFFLINE)
             self.set_user_status(page, text, status)
 
-    def prepend_page(self, page, text, focus_callback=None, close_callback=None, user=None):
-        self.insert_page(page, text, focus_callback, close_callback, user, position=0)
-
     def restore_removed_page(self, *_args):
         if self.recently_removed_pages:
             self.on_restore_removed_page(page_args=self.recently_removed_pages.pop())
