@@ -571,33 +571,12 @@ class Search:
         private_fileinfos = []
         num_fileinfos = 0
 
-        public_files = core.shares.share_dbs["public_files"]
-        buddy_files = core.shares.share_dbs["buddy_files"]
-        trusted_files = core.shares.share_dbs["trusted_files"]
-
-        for index in islice(results, min(len(results), max_results)):
-            file_path = core.shares.file_path_index[index]
-
-            if file_path in public_files:
-                self._append_file_info(fileinfos, public_files[file_path])
-                continue
-
-            if (is_buddy or reveal_buddy_shares) and file_path in buddy_files:
-                fileinfo = buddy_files[file_path]
-
-                if is_buddy:
-                    self._append_file_info(fileinfos, fileinfo)
-                else:
-                    self._append_file_info(private_fileinfos, fileinfo)
-                continue
-
-            if (is_trusted or reveal_trusted_shares) and file_path in trusted_files:
-                fileinfo = trusted_files[file_path]
-
-                if is_trusted:
-                    self._append_file_info(fileinfos, fileinfo)
-                else:
-                    self._append_file_info(private_fileinfos, fileinfo)
+        indices = islice(results, min(len(results), max_results))
+        for level, fileinfo in core.shares.iter_search_files(
+                indices, include_buddy=is_buddy or reveal_buddy_shares,
+                include_trusted=is_trusted or reveal_trusted_shares):
+            visible = level in (PermissionLevel.PUBLIC, permission_level)
+            self._append_file_info(fileinfos if visible else private_fileinfos, fileinfo)
 
         results.clear()
 
