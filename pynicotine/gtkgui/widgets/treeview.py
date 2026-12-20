@@ -51,6 +51,7 @@ class TreeView:
         self.widget = Gtk.TreeView(fixed_height_mode=True, has_tooltip=True, visible=True)
         self.widget.x_pos = None
         self.model = None
+        self._insert_values = None
         self.multi_select = multi_select
         self.iterators = {}
         self.has_tree = has_tree
@@ -147,11 +148,18 @@ class TreeView:
         gtk_module = gi.module.get_introspection_module("Gtk")
         model_class = gtk_module.TreeStore if self.has_tree else gtk_module.ListStore
 
-        if hasattr(gtk_module.ListStore, "insert_with_valuesv"):
-            gtk_module.ListStore.insert_with_values = gtk_module.ListStore.insert_with_valuesv
-
         self.model = model_class()
         self.model.set_column_types(self._data_types)
+
+        if self.has_tree:
+            self._insert_values = self.model.insert_with_values
+        else:
+            insert = getattr(self.model, "insert_with_valuesv", None) or self.model.insert_with_values
+
+            def insert_flat_row(_parent, position, columns, values):
+                return insert(position, columns, values)
+
+            self._insert_values = insert_flat_row
 
         if self._sort_column is not None and self._sort_type is not None:
             self.model.set_sort_column_id(self._sort_column, self._sort_type)
@@ -532,15 +540,8 @@ class TreeView:
             value_columns.append(index)
             included_values.append(value)
 
-        if self.has_tree:
-            self.iterators[key] = iterator = self.model.insert_with_values(
-                parent_iterator, position, value_columns, included_values
-            )
-        else:
-            self.iterators[key] = iterator = self.model.insert_with_values(
-                position, value_columns, included_values
-            )
-
+        iterator = self._insert_values(parent_iterator, position, value_columns, included_values)
+        self.iterators[key] = iterator
         self._iterator_keys[iterator] = key
 
         if select_row:
