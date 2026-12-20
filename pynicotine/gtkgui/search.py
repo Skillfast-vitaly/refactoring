@@ -1406,7 +1406,7 @@ class Search:
             # Append plus symbol "+" if Results are Filtered and/or reached 'Maximum per search'
             str_plus = "+"
 
-            # Display total results on the tooltip, but only if we know the exact number of results
+            # At the result limit the tooltip shows a lower bound instead of an exact total.
             if self.max_limited:
                 total = f"> {self.max_limit}+"
             else:
