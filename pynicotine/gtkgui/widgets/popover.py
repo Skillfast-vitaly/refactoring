@@ -26,11 +26,10 @@ from pynicotine.gtkgui.widgets.theme import add_css_class
 
 class Popover:
 
-    def __init__(self, window, content_box=None, show_callback=None, close_callback=None, width=0, height=0):
+    def __init__(self, window, content_box=None, show_callback=None, width=0, height=0):
 
         self.window = window
         self.show_callback = show_callback
-        self.close_callback = close_callback
 
         self.default_width = width
         self.default_height = height
@@ -38,7 +37,6 @@ class Popover:
         self.widget = Gtk.Popover(child=content_box)
         self.menu_button = None
         self.widget.connect("map", self._on_map)
-        self.widget.connect("unmap", self._on_unmap)
 
         add_css_class(self.widget, "custom")
 
@@ -80,10 +78,6 @@ class Popover:
 
         if self.show_callback is not None:
             self.show_callback(self)
-
-    def _on_unmap(self, *_args):
-        if self.close_callback is not None:
-            self.close_callback(self)
 
     def _resize_popover(self):
 
