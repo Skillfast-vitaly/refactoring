@@ -280,25 +280,8 @@ class ChatRooms:
         core.send_message_to_server(RoomTickerSet(room, message))
 
     def _update_room_user(self, room_obj, user_data):
-
-        username = user_data.username
-        room_obj.users.add(username)
-        core.users.watch_user(username, context=f"chatrooms_{room_obj.name}", is_implicit=True)
-
-        watched_user = core.users.watched[username]
-        watched_user.upload_speed = user_data.avgspeed
-        watched_user.files = user_data.files
-        watched_user.folders = user_data.dirs
-
-        core.users.statuses[username] = user_data.status
-
-        # Request user's IP address, so we can get the country and ignore messages by IP
-        if username not in core.users.addresses:
-            core.users.request_ip_address(username)
-
-        # Replace server-provided country with our own
-        if username in core.users.countries:
-            user_data.country = core.users.countries[username]
+        room_obj.users.add(user_data.username)
+        core.users.update_room_user(room_obj.name, user_data)
 
     def _update_private_room(self, room, owner=None, members=None, operators=None):
 
