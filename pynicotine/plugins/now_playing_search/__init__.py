@@ -21,12 +21,6 @@ from pynicotine.pluginsystem import BasePlugin
 
 class Plugin(BasePlugin):
 
-    def __init__(self, *args, **kwargs):
-
-        super().__init__(*args, **kwargs)
-
-        self.np_format = None
-
     def outgoing_global_search_event(self, text):
         return (self.get_np(text),)
 
@@ -40,13 +34,9 @@ class Plugin(BasePlugin):
         return users, self.get_np(text)
 
     def get_np(self, text):
-        self.np_format = text
-        now_playing = self.core.now_playing.get_np(get_format=self.get_format)
+        now_playing = self.core.now_playing.get_np(get_format=lambda: text)
 
         if now_playing:
             return now_playing
 
         return text
-
-    def get_format(self):
-        return self.np_format
