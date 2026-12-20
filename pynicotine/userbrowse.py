@@ -19,6 +19,7 @@
 import json
 import os
 
+from collections import namedtuple
 from itertools import chain
 from threading import Thread
 
@@ -34,6 +35,12 @@ from pynicotine.slskmessages import SharedFileListResponse
 from pynicotine.slskmessages import UploadQueueNotification
 from pynicotine.utils import encode_path
 from pynicotine.utils import safe_path_join
+
+
+FolderDownloadRequest = namedtuple(
+    "FolderDownloadRequest",
+    ("username", "folder_path", "destination_path", "recurse", "check_num_files")
+)
 
 
 class BrowsedUser:
@@ -308,37 +315,42 @@ class UserBrowse:
     def download_folder(self, username, requested_folder_path, download_folder_path=None, recurse=False,
                         check_num_files=True):
 
-        if requested_folder_path is None:
+        request = FolderDownloadRequest(username, requested_folder_path, download_folder_path, recurse, check_num_files)
+        self._download_folder(request)
+
+    def _download_folder(self, request):
+
+        if request.folder_path is None:
             return
 
-        num_files = 0
+        num_files = sum(
+            len(files) for _folder_path, files in self.users[request.username].iter_matching_folders(
+                request.folder_path, recurse=request.recurse
+            )
+        )
 
-        for _folder_path, files in self.users[username].iter_matching_folders(requested_folder_path, recurse=recurse):
-            num_files += len(files)
-
-        if check_num_files and num_files > 1000:
+        if request.check_num_files and num_files > 1000:
             # Large folder, ask user for confirmation before downloading
-            check_num_files = False
             events.emit(
-                "download-large-folder", username, requested_folder_path, num_files,
-                self.download_folder, (
-                    username, requested_folder_path, download_folder_path, recurse, check_num_files
-                )
+                "download-large-folder", request.username, request.folder_path, num_files,
+                self.download_folder, request._replace(check_num_files=False)
             )
             return
 
-        for folder_path, files in self.users[username].iter_matching_folders(requested_folder_path, recurse=recurse):
+        for folder_path, files in self.users[request.username].iter_matching_folders(
+            request.folder_path, recurse=request.recurse
+        ):
             # Get final download destination
             destination_folder_path = core.downloads.get_folder_destination(
-                username, folder_path, root_folder_path=requested_folder_path,
-                download_folder_path=download_folder_path)
+                request.username, folder_path, root_folder_path=request.folder_path,
+                download_folder_path=request.destination_path)
 
             if files:
                 for _code, basename, file_size, _ext, file_attributes, *_unused in files:
                     file_path = "\\".join([folder_path, basename])
 
                     core.downloads.enqueue_download(
-                        username, file_path, folder_path=destination_folder_path, size=file_size,
+                        request.username, file_path, folder_path=destination_folder_path, size=file_size,
                         file_attributes=file_attributes)
 
     def upload_file(self, username, folder_path, file_data):
