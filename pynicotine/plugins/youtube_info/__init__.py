@@ -69,7 +69,7 @@ class Plugin(BasePlugin):
         if not video_id:
             return
 
-        parsed = self.parse_response(video_id)
+        parsed = self.fetch_video_replacements(video_id)
         if not parsed:
             return
 
@@ -86,7 +86,7 @@ class Plugin(BasePlugin):
         if not video_id:
             return
 
-        parsed = self.parse_response(video_id)
+        parsed = self.fetch_video_replacements(video_id)
         if not parsed:
             return
 
@@ -108,7 +108,7 @@ class Plugin(BasePlugin):
 
         return video_id
 
-    def parse_response(self, video_id):
+    def fetch_video_replacements(self, video_id):
 
         api_key = self.settings["api_key"]
 
