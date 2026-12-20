@@ -153,7 +153,7 @@ class Downloads(Transfers):
 
     def folder_download_finished(self, _folder_path):
         if self.window.current_page_id != self.transfer_page.id:
-            self.window.notebook.request_tab_changed(self.transfer_page, is_important=True)
+            self.window.notebook.highlight_tab(self.transfer_page, is_important=True)
 
     def download_large_folder(self, username, folder, numfiles, download_callback, callback_args):
 

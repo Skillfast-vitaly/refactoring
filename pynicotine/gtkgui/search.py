@@ -975,7 +975,7 @@ class Search:
                 self.searches.create_page(self.token, self.text)
                 self.show_page = True
 
-            tab_changed = self.searches.request_tab_changed(self.container, is_important=is_wish)
+            tab_changed = self.searches.highlight_tab(self.container, is_important=is_wish)
 
             if tab_changed and is_wish:
                 self.window.update_title()

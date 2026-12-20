@@ -823,7 +823,7 @@ class ChatRoom:
 
     def _show_notification(self, room, user, text, is_mentioned):
 
-        self.chatrooms.request_tab_changed(self.container, is_important=is_mentioned, is_quiet=self.is_global)
+        self.chatrooms.highlight_tab(self.container, is_important=is_mentioned, is_quiet=self.is_global)
 
         if self.is_global and room in core.chatrooms.joined_rooms:
             # Don't show notifications about the Public feed that's duplicated in an open tab
