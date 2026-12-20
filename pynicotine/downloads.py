@@ -39,6 +39,7 @@ from collections import defaultdict
 
 from pynicotine.config import config
 from pynicotine.core import core
+from pynicotine.downloadcompletion import DownloadCompletionActions
 from pynicotine.events import events
 from pynicotine.logfacility import log
 from pynicotine.slskmessages import AddAllowedResponse
@@ -61,7 +62,6 @@ from pynicotine.slskmessages import UserStatus
 from pynicotine.transfers import Transfer
 from pynicotine.transfers import Transfers
 from pynicotine.transfers import TransferStatus
-from pynicotine.utils import execute_command
 from pynicotine.utils import clean_file
 from pynicotine.utils import encode_path
 from pynicotine.utils import safe_path_join
@@ -84,13 +84,15 @@ class RequestedFolder:
 class Downloads(Transfers):
     __slots__ = ("_download_filter_regex", "_requested_folders", "_requested_folder_token",
                  "_folder_basename_byte_limits", "_pending_queue_messages", "_download_queue_timer_id",
-                 "_retry_connection_downloads_timer_id", "_retry_io_downloads_timer_id")
+                 "_retry_connection_downloads_timer_id", "_retry_io_downloads_timer_id",
+                 "_completion_actions")
 
     def __init__(self):
 
         super().__init__(name="downloads")
 
         self._download_filter_regex = None
+        self._completion_actions = DownloadCompletionActions(config, core)
 
         self._requested_folders = defaultdict(dict)
         self._requested_folder_token = initial_token()
@@ -366,30 +368,6 @@ class Downloads(Transfers):
 
         return True
 
-    def _file_downloaded_actions(self, username, file_path):
-
-        if config.sections["notifications"]["notification_popup_file"]:
-            core.notifications.show_download_notification(
-                _("%(file)s downloaded from %(user)s") % {
-                    "user": username,
-                    "file": os.path.basename(file_path)
-                },
-                title=_("File Downloaded")
-            )
-
-        command = config.sections["transfers"]["afterfinish"]
-
-        if command:
-            try:
-                execute_command(command, file_path, hidden=True)
-                log.add(_("Executed: %s"), command)
-
-            except Exception as error:
-                log.add(_("Executing '%(command)s' failed: %(error)s"), {
-                    "command": command,
-                    "error": error
-                })
-
     def _folder_downloaded_actions(self, username, folder_path):
 
         if not folder_path:
@@ -408,28 +386,7 @@ class Downloads(Transfers):
                     return
 
         events.emit("folder-download-finished", folder_path)
-
-        if config.sections["notifications"]["notification_popup_folder"]:
-            core.notifications.show_download_notification(
-                _("%(folder)s downloaded from %(user)s") % {
-                    "user": username,
-                    "folder": folder_path
-                },
-                title=_("Folder Downloaded")
-            )
-
-        command = config.sections["transfers"]["afterfolder"]
-
-        if command:
-            try:
-                execute_command(command, folder_path, hidden=True)
-                log.add(_("Executed on folder: %s"), command)
-
-            except Exception as error:
-                log.add(_("Executing '%(command)s' failed: %(error)s"), {
-                    "command": command,
-                    "error": error
-                })
+        self._completion_actions.folder_downloaded(username, folder_path)
 
     def _move_finished_transfer(self, transfer, incomplete_file_path):
 
@@ -488,7 +445,7 @@ class Downloads(Transfers):
         core.statistics.append_stat_value("completed_downloads", 1)
 
         # Attempt to show notification and execute commands
-        self._file_downloaded_actions(username, download_file_path)
+        self._completion_actions.file_downloaded(username, download_file_path)
         self._folder_downloaded_actions(username, transfer.folder_path)
 
         core.pluginhandler.download_finished_notification(username, virtual_path, download_file_path)
