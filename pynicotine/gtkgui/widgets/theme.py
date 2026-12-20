@@ -28,6 +28,7 @@ from gi.repository import Gtk
 from gi.repository import Pango
 
 import pynicotine
+from pynicotine.config import CUSTOM_FONT_SETTINGS
 from pynicotine.config import config
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.application import GTK_GUI_FOLDER_PATH
@@ -519,21 +520,14 @@ def _get_custom_font_css():
 
     css = bytearray()
 
-    for css_selector, font in (
-        ("window, popover", config.sections["ui"]["globalfont"]),
-        ("treeview", config.sections["ui"]["listfont"]),
-        ("textview", config.sections["ui"]["textviewfont"]),
-        (".chat-view textview", config.sections["ui"]["chatfont"]),
-        (".search-view treeview", config.sections["ui"]["searchfont"]),
-        (".transfers-view treeview", config.sections["ui"]["transfersfont"]),
-        (".userbrowse-view treeview", config.sections["ui"]["browserfont"])
-    ):
+    for setting in CUSTOM_FONT_SETTINGS:
+        font = config.sections["ui"][setting.key]
         font_description = Pango.FontDescription.from_string(font)
 
         if font_description.get_set_fields() & (Pango.FontMask.FAMILY | Pango.FontMask.SIZE):
             css += (
                 f"""
-                {css_selector} {{
+                {setting.css_selector} {{
                     font-family: '{font_description.get_family()}';
                     font-size: {font_description.get_size() // 1024}pt;
                     font-style: {PANGO_STYLES.get(font_description.get_style(), "normal")};
