@@ -22,6 +22,7 @@ from pynicotine.slskmessages import UserStatus
 
 
 class Plugin(BasePlugin):
+    SHARES_READY_DELAY_SECONDS = 30
 
     def __init__(self, *args, **kwargs):
 
@@ -52,10 +53,10 @@ class Plugin(BasePlugin):
             return
 
         if user not in self.processed_users:
-            # Wait 30 seconds before browsing shares to ensure they are ready
+            # Wait before browsing shares to ensure they are ready
             # and the server doesn't send an invalid port for the user
             self.processed_users.add(user)
-            events.schedule(delay=30, callback=self.browse_user, callback_args=(user,))
+            events.schedule(delay=self.SHARES_READY_DELAY_SECONDS, callback=self.browse_user, callback_args=(user,))
 
     def server_disconnect_notification(self, userchoice):
         self.processed_users.clear()

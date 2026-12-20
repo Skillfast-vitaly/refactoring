@@ -21,6 +21,8 @@ from pynicotine.pluginsystem import BasePlugin
 
 
 class Plugin(BasePlugin):
+    NO_CASED_LETTERS_SCORE = -2
+    UPPERCASE_ONLY_SCORE = -1
 
     def __init__(self, *args, **kwargs):
 
@@ -60,17 +62,18 @@ class Plugin(BasePlugin):
 
         lowers = len([x for x in line if x.islower()])
         uppers = len([x for x in line if x.isupper()])
-        score = -2  # unknown state (could be: no letters at all)
+        score = self.NO_CASED_LETTERS_SCORE
 
         if uppers > 0:
-            score = -1  # We have at least some upper letters
+            score = self.UPPERCASE_ONLY_SCORE
 
         if lowers > 0:
             score = uppers / float(lowers)
 
         newline = line
 
-        if len(line) > self.settings["minlength"] and (score == -1 or score > self.settings["maxscore"]):
+        if (len(line) > self.settings["minlength"]
+                and (score == self.UPPERCASE_ONLY_SCORE or score > self.settings["maxscore"])):
             newline = ". ".join([self.capitalize(x) for x in line.split(". ")])
 
         if newline == line:

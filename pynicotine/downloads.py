@@ -70,6 +70,8 @@ from pynicotine.utils import truncate_string_byte
 
 
 class RequestedFolder:
+    INITIAL_TIMEOUT_SECONDS = 15
+    RETRY_TIMEOUT_SECONDS = 60
     __slots__ = ("username", "folder_path", "download_folder_path", "request_timer_id", "has_retried",
                  "legacy_attempt")
 
@@ -725,7 +727,8 @@ class Downloads(Transfers):
 
         # First timeout is shorter to get a response sooner in case the first request
         # failed. Second timeout is longer in case the response is delayed.
-        timeout = 60 if requested_folder.has_retried else 15
+        timeout = (requested_folder.RETRY_TIMEOUT_SECONDS if requested_folder.has_retried
+                   else requested_folder.INITIAL_TIMEOUT_SECONDS)
 
         requested_folder.cancel_timer()
 
