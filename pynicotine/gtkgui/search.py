@@ -53,6 +53,8 @@ from pynicotine.gtkgui.widgets.theme import remove_css_class
 from pynicotine.gtkgui.widgets.treeview import TreeView
 from pynicotine.gtkgui.widgets.treeview import create_grouping_menu
 from pynicotine.logfacility import log
+from pynicotine.search import SEARCH_MODES
+from pynicotine.search import SearchTarget
 from pynicotine.shares import FileTypes
 from pynicotine.slskmessages import FileListMessage
 from pynicotine.utils import factorize
@@ -96,10 +98,8 @@ class Searches(IconNotebook):
 
         mode_menu = PopupMenu(window.application)
         mode_menu.add_items(
-            ("O" + self.modes["global"], "win.search-mode", "global"),
-            ("O" + self.modes["buddies"], "win.search-mode", "buddies"),
-            ("O" + self.modes["rooms"], "win.search-mode", "rooms"),
-            ("O" + self.modes["user"], "win.search-mode", "user")
+            *(("O" + self.modes[mode], "win.search-mode", mode)
+              for mode, definition in SEARCH_MODES.items() if definition.send_method is not None)
         )
         mode_menu.update_model()
         mode_menu.set_menu_button(window.search_mode_button)
@@ -192,8 +192,9 @@ class Searches(IconNotebook):
 
         self.window.search_mode_label.set_label(self.modes[search_mode])
 
-        self.user_search_combobox.set_visible(search_mode == "user")
-        self.room_search_combobox.set_visible(search_mode == "rooms")
+        target = SEARCH_MODES[search_mode].target
+        self.user_search_combobox.set_visible(target is SearchTarget.USERS)
+        self.room_search_combobox.set_visible(target is SearchTarget.ROOM)
 
         # Hide popover after click
         self.window.search_mode_button.get_popover().set_visible(False)
@@ -210,7 +211,8 @@ class Searches(IconNotebook):
         user = self.user_search_combobox.get_text()
         users = [user] if user else []
 
-        if mode == "rooms" and not room:
+        search_mode = SEARCH_MODES.get(mode)
+        if search_mode is not None and search_mode.target is SearchTarget.ROOM and not room:
             return
 
         self.window.search_entry.set_text("")
@@ -270,10 +272,13 @@ class Searches(IconNotebook):
         room = search.room
         users = search.users
 
-        if mode == "rooms":
+        search_mode = SEARCH_MODES.get(mode)
+        target = search_mode.target if search_mode is not None else SearchTarget.NONE
+
+        if target is SearchTarget.ROOM:
             mode_label = room.strip() if room else ""
 
-        elif mode == "user":
+        elif target is SearchTarget.USERS:
             mode_label = ",".join(users)
 
         elif mode == "buddies":

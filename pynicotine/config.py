@@ -28,12 +28,30 @@ import os
 import sys
 
 from collections import defaultdict
+from typing import NamedTuple
 
 from pynicotine.events import events
 from pynicotine.i18n import apply_translations
 from pynicotine.utils import encode_path
 from pynicotine.utils import load_file
 from pynicotine.utils import write_file_and_backup
+
+
+class CustomFontSetting(NamedTuple):
+    key: str
+    widget_name: str
+    css_selector: str
+
+
+CUSTOM_FONT_SETTINGS = (
+    CustomFontSetting("globalfont", "global", "window, popover"),
+    CustomFontSetting("listfont", "list", "treeview"),
+    CustomFontSetting("textviewfont", "text_view", "textview"),
+    CustomFontSetting("chatfont", "chat", ".chat-view textview"),
+    CustomFontSetting("searchfont", "search", ".search-view treeview"),
+    CustomFontSetting("transfersfont", "transfers", ".transfers-view treeview"),
+    CustomFontSetting("browserfont", "browse", ".userbrowse-view treeview"),
+)
 
 
 class Config:
@@ -350,14 +368,8 @@ class Config:
                 "tabinfo": "Top",
                 "tabbrowse": "Top",
                 "tabsearch": "Top",
-                "globalfont": "",
-                "textviewfont": "",
-                "chatfont": "",
+                **dict.fromkeys((setting.key for setting in CUSTOM_FONT_SETTINGS), ""),
                 "tabclosers": True,
-                "searchfont": "",
-                "listfont": "",
-                "browserfont": "",
-                "transfersfont": "",
                 "last_tab_id": "",
                 "modes_visible": {
                     "search": True,

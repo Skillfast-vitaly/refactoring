@@ -40,6 +40,7 @@ from collections import defaultdict
 from pynicotine.config import config
 from pynicotine.core import core
 from pynicotine.downloadcompletion import DownloadCompletionActions
+from pynicotine.downloadfilter import build_download_filter
 from pynicotine.events import events
 from pynicotine.logfacility import log
 from pynicotine.slskmessages import AddAllowedResponse
@@ -220,36 +221,12 @@ class Downloads(Transfers):
             self._download_filter_regex = None
             return
 
-        failed = {}
-        outfilter = "(\\\\("
         download_filters = sorted(config.sections["transfers"]["downloadfilters"])
-        # Get Filters from config file and check their escaped status
-        # Test if they are valid regular expressions and save error messages
+        outfilter, failed, composite_error = build_download_filter(
+            download_filters, lambda item, _pattern: item is download_filters[-1])
 
-        for item in download_filters:
-            dfilter, escaped = item
-            if escaped:
-                dfilter = re.escape(dfilter)
-                dfilter = dfilter.replace("\\*", ".*")
-
-            try:
-                re.compile(f"({dfilter})")
-                outfilter += dfilter
-
-                if item is not download_filters[-1]:
-                    outfilter += "|"
-
-            except re.error as error:
-                failed[dfilter] = error
-
-        outfilter += ")$)"
-
-        try:
-            re.compile(outfilter)
-
-        except re.error as error:
-            # Strange that individual filters _and_ the composite filter both fail
-            log.add(_("Error: Download Filter failed! Verify your filters. Reason: %s"), error)
+        if composite_error is not None:
+            log.add(_("Error: Download Filter failed! Verify your filters. Reason: %s"), composite_error)
             config.sections["transfers"]["downloadregexp"] = ""
             self._download_filter_regex = None
             return

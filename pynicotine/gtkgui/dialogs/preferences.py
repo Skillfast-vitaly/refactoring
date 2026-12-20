@@ -23,7 +23,6 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import os
-import re
 import sys
 import time
 
@@ -36,8 +35,10 @@ from gi.repository import Gtk
 from gi.repository import Pango
 
 import pynicotine
+from pynicotine.config import CUSTOM_FONT_SETTINGS
 from pynicotine.config import config
 from pynicotine.core import core
+from pynicotine.downloadfilter import build_download_filter
 from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.application import GTK_MINOR_VERSION
@@ -555,34 +556,18 @@ class DownloadsPage:
 
     def on_verify_filter(self, *_args):
 
-        failed = {}
-        outfilter = "(\\\\("
+        iterators = self.filter_list_view.iterators
+        download_filters = (
+            (self.filter_list_view.get_row_value(iterator, "filter"),
+             not self.filter_list_view.get_row_value(iterator, "regex"))
+            for iterator in iterators.values()
+        )
+        # Follow the editor's existing comparison to the last row's key.
+        outfilter, failed, composite_error = build_download_filter(
+            download_filters, lambda _item, pattern: pattern == list(iterators)[-1])
 
-        for dfilter, iterator in self.filter_list_view.iterators.items():
-            dfilter = self.filter_list_view.get_row_value(iterator, "filter")
-            enable_regex = self.filter_list_view.get_row_value(iterator, "regex")
-
-            if not enable_regex:
-                dfilter = re.escape(dfilter)
-                dfilter = dfilter.replace("\\*", ".*")
-
-            try:
-                re.compile("(" + dfilter + ")")
-                outfilter += dfilter
-
-                if dfilter != list(self.filter_list_view.iterators)[-1]:
-                    outfilter += "|"
-
-            except re.error as error:
-                failed[dfilter] = error
-
-        outfilter += ")$)"
-
-        try:
-            re.compile(outfilter)
-
-        except re.error as error:
-            failed[outfilter] = error
+        if composite_error is not None:
+            failed[outfilter] = composite_error
 
         if failed:
             errors = ""
@@ -1866,23 +1851,13 @@ class UserInterfacePage:
         }
 
         self.font_buttons = {
-            "globalfont": self.font_global_button,
-            "listfont": self.font_list_button,
-            "textviewfont": self.font_text_view_button,
-            "chatfont": self.font_chat_button,
-            "searchfont": self.font_search_button,
-            "transfersfont": self.font_transfers_button,
-            "browserfont": self.font_browse_button
+            setting.key: getattr(self, f"font_{setting.widget_name}_button")
+            for setting in CUSTOM_FONT_SETTINGS
         }
 
         self.font_clear_buttons = {
-            "globalfont": self.font_global_clear_button,
-            "listfont": self.font_list_clear_button,
-            "textviewfont": self.font_text_view_clear_button,
-            "chatfont": self.font_chat_clear_button,
-            "searchfont": self.font_search_clear_button,
-            "transfersfont": self.font_transfers_clear_button,
-            "browserfont": self.font_browse_clear_button
+            setting.key: getattr(self, f"font_{setting.widget_name}_clear_button")
+            for setting in CUSTOM_FONT_SETTINGS
         }
 
         self.tab_position_comboboxes = {
@@ -2073,13 +2048,7 @@ class UserInterfacePage:
                 "trayicon": self.tray_icon_toggle.get_active(),
                 "startup_hidden": self.minimize_tray_startup_toggle.get_active(),
                 "language": self.language_combobox.get_selected_id(),
-                "globalfont": self.get_font(self.font_global_button),
-                "listfont": self.get_font(self.font_list_button),
-                "textviewfont": self.get_font(self.font_text_view_button),
-                "chatfont": self.get_font(self.font_chat_button),
-                "searchfont": self.get_font(self.font_search_button),
-                "transfersfont": self.get_font(self.font_transfers_button),
-                "browserfont": self.get_font(self.font_browse_button),
+                **{font_id: self.get_font(button) for font_id, button in self.font_buttons.items()},
                 "reverse_file_paths": self.reverse_file_paths_toggle.get_active(),
                 "file_size_unit": "B" if self.exact_file_sizes_toggle.get_active() else "",
                 "tabmain": self.tab_position_main_combobox.get_selected_id(),
