@@ -34,6 +34,7 @@ from pynicotine.core import core
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.widgets import clipboard
 from pynicotine.gtkgui.widgets.accelerator import Accelerator
+from pynicotine.gtkgui.widgets.accelerator import create_click_gesture
 from pynicotine.gtkgui.widgets.popupmenu import PopupMenu
 from pynicotine.gtkgui.widgets.theme import FILE_TYPE_ICON_LABELS
 from pynicotine.gtkgui.widgets.theme import USER_STATUS_ICON_LABELS
@@ -381,11 +382,7 @@ class TreeView:
 
             column_header = column.get_button()
 
-            if GTK_API_VERSION >= 4:
-                gesture_click = Gtk.GestureClick()
-                column_header.add_controller(gesture_click)  # pylint: disable=no-member
-            else:
-                gesture_click = Gtk.GestureMultiPress(widget=column_header)
+            gesture_click = create_click_gesture(column_header)
 
             gesture_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
             gesture_click.connect("released", self.on_column_header_pressed, column_id, sort_column_id)

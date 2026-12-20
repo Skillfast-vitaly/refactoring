@@ -46,6 +46,7 @@ from pynicotine.gtkgui.dialogs.pluginsettings import PluginSettings
 from pynicotine.gtkgui.popovers.searchfilterhelp import create_search_filter_help
 from pynicotine.gtkgui.widgets import ui
 from pynicotine.gtkgui.widgets.accelerator import Accelerator
+from pynicotine.gtkgui.widgets.accelerator import create_click_gesture
 from pynicotine.gtkgui.widgets.combobox import ComboBox
 from pynicotine.gtkgui.widgets.dialogs import Dialog
 from pynicotine.gtkgui.widgets.dialogs import EntryDialog
@@ -3504,12 +3505,9 @@ class Preferences(Dialog):
                     switch_container = obj.get_parent()
                     switch_label = next(iter(switch_container))
 
-                    if GTK_API_VERSION >= 4:
-                        switch_label.gesture_click = Gtk.GestureClick()
-                        switch_label.add_controller(switch_label.gesture_click)
-                    else:
+                    if GTK_API_VERSION < 4:
                         switch_label.set_has_window(True)
-                        switch_label.gesture_click = Gtk.GestureMultiPress(widget=switch_label)
+                    switch_label.gesture_click = create_click_gesture(switch_label)
 
                     obj.set_receives_default(True)
                     switch_label.gesture_click.connect("released", self.on_toggle_label_pressed, obj)

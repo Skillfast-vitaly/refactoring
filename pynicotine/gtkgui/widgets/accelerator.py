@@ -24,6 +24,15 @@ from gi.repository import Gtk
 from pynicotine.gtkgui.application import GTK_API_VERSION
 
 
+def create_click_gesture(widget):
+    if GTK_API_VERSION >= 4:
+        gesture = Gtk.GestureClick()
+        widget.add_controller(gesture)
+        return gesture
+
+    return Gtk.GestureMultiPress(widget=widget)
+
+
 class Accelerator:
 
     if GTK_API_VERSION >= 4:

@@ -31,6 +31,7 @@ from gi.repository import Gtk
 from pynicotine.config import config
 from pynicotine.core import core
 from pynicotine.gtkgui.application import GTK_API_VERSION
+from pynicotine.gtkgui.widgets.accelerator import create_click_gesture
 from pynicotine.gtkgui.widgets.dialogs import OptionDialog
 from pynicotine.gtkgui.widgets.popupmenu import PopupMenu
 from pynicotine.gtkgui.widgets.theme import USER_STATUS_ICON_NAMES
@@ -49,14 +50,10 @@ class TabLabel:
         self.is_important = False
         self.centered = False
 
+        self.gesture_click = create_click_gesture(self.container)
         if GTK_API_VERSION >= 4:
-            self.gesture_click = Gtk.GestureClick()
-            self.container.add_controller(self.gesture_click)  # pylint: disable=no-member
-
             self.eventbox = Gtk.Box()
         else:
-            self.gesture_click = Gtk.GestureMultiPress(widget=self.container)
-
             self.eventbox = Gtk.EventBox(visible=True)
             self.eventbox.add_events(int(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK))
 
