@@ -69,6 +69,10 @@ class SearchResultFile:
         self.path = path
         self.attributes = attributes
 
+    @property
+    def folder_path(self):
+        return self.path.rpartition("\\")[0]
+
 
 class Searches(IconNotebook):
 
@@ -1004,7 +1008,7 @@ class Search:
                             empty_int,
                             empty_int,
                             has_free_slots,
-                            SearchResultFile(file_data.path.rpartition("\\")[0]),
+                            SearchResultFile(file_data.folder_path),
                             self.row_id
                         ], select_row=False, parent_iterator=user_iterator
                     )
@@ -1529,7 +1533,7 @@ class Search:
 
         for iterator in self.selected_results.values():
             user = self.tree_view.get_row_value(iterator, "user")
-            folder_path = self.tree_view.get_row_value(iterator, "file_data").path.rpartition("\\")[0]
+            folder_path = self.tree_view.get_row_value(iterator, "file_data").folder_path
             user_folder_key = user + folder_path
 
             if user_folder_key in requested_folders:
@@ -1543,7 +1547,7 @@ class Search:
                 row_file_data = row[16]
 
                 # Find the wanted folder
-                if user != row_user or folder_path != row_file_data.path.rpartition("\\")[0]:
+                if user != row_user or folder_path != row_file_data.folder_path:
                     continue
 
                 row_size = row[12]
