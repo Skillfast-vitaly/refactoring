@@ -1185,16 +1185,16 @@ class NetworkThread(Thread):
         log.add(_("Reconnecting to server in %s seconds"), self._server_timeout_value)
 
     @staticmethod
-    def _set_server_socket_keepalive(sock, idle=10, interval=2):
+    def _set_server_socket_keepalive(sock):
         """Ensure we are disconnected from the server in case of connectivity
         issues, by sending TCP keepalive pings.
 
-        Assuming default values are used, once we reach 10 seconds of
-        idle time, we start sending keepalive pings once every 2
-        seconds. If 10 failed pings have been sent in a row (20
-        seconds), the connection is presumed dead.
+        After 10 seconds of idle time, send a keepalive ping every 2 seconds.
+        After 10 failed pings in a row, the connection is presumed dead.
         """
 
+        idle = 10
+        interval = 2
         count = 10
         timeout_seconds = (idle + (interval * count))
 
