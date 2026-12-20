@@ -594,7 +594,7 @@ class UserInfo:
 
         self.indeterminate_progress = self.refreshing = False
 
-        self.userinfos.request_tab_changed(self.container)
+        self.userinfos.highlight_tab(self.container)
         self.progress_bar.set_fraction(1.0)
         self.progress_bar.get_parent().set_reveal_child(False)
 

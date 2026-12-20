@@ -174,7 +174,7 @@ class TabLabel:
 
         self._remove_close_button()
 
-    def request_changed(self, is_important=False):
+    def set_highlight(self, is_important=False):
 
         # Chat mentions have priority over normal notifications
         if not self.is_important:
@@ -201,7 +201,7 @@ class TabLabel:
         self.end_icon.set_visible(True)
         add_css_class(self.end_icon, "colored-icon")
 
-    def remove_changed(self):
+    def clear_highlight(self):
 
         if self.changed_icon_name is None:
             return
@@ -550,7 +550,7 @@ class IconNotebook:
 
     # Tab Highlights #
 
-    def request_tab_changed(self, page, is_important=False, is_quiet=False):
+    def highlight_tab(self, page, is_important=False, is_quiet=False):
 
         if self.parent_page is not None:
             has_tab_changed = False
@@ -562,20 +562,20 @@ class IconNotebook:
 
             if not is_quiet or is_important:
                 # Highlight top-level tab, but don't for global feed unless mentioned
-                self.window.notebook.request_tab_changed(self.parent_page, is_important)
+                self.window.notebook.highlight_tab(self.parent_page, is_important)
                 has_tab_changed = self._append_unread_page(page, is_important)
         else:
             has_tab_changed = True
 
         tab_label = self.get_tab_label(page)
-        tab_label.request_changed(is_important)
+        tab_label.set_highlight(is_important)
 
         return has_tab_changed
 
-    def remove_tab_changed(self, page):
+    def clear_tab_highlight(self, page):
 
         tab_label = self.get_tab_label(page)
-        tab_label.remove_changed()
+        tab_label.clear_highlight()
 
         if self.parent_page is not None:
             self._remove_unread_page(page)
@@ -610,13 +610,13 @@ class IconNotebook:
             return
 
         if not self.unread_pages:
-            self.window.notebook.remove_tab_changed(self.parent_page)
+            self.window.notebook.clear_tab_highlight(self.parent_page)
             return
 
         # No important unread pages left, reset top-level tab highlight
         if important_page_removed and not any(is_important for is_important in self.unread_pages.values()):
-            self.window.notebook.remove_tab_changed(self.parent_page)
-            self.window.notebook.request_tab_changed(self.parent_page, is_important=False)
+            self.window.notebook.clear_tab_highlight(self.parent_page)
+            self.window.notebook.highlight_tab(self.parent_page, is_important=False)
 
     # Tab User Status #
 
@@ -705,15 +705,15 @@ class IconNotebook:
 
         # Dismiss tab highlight after short delay to allow transient switching
         if self.parent_page is not None and self.window.current_page_id == self.parent_page.id:
-            self.switch_page_delay_timer = GLib.timeout_add(250, self.on_remove_tab_changed, new_page)
+            self.switch_page_delay_timer = GLib.timeout_add(250, self._clear_tab_highlight_after_switch, new_page)
 
-    def on_remove_tab_changed(self, new_page):
+    def _clear_tab_highlight_after_switch(self, new_page):
 
         self.switch_page_delay_timer = None
 
         # Check if tab was removed before timer expired
         if self.page_num(new_page) != -1:
-            self.remove_tab_changed(new_page)
+            self.clear_tab_highlight(new_page)
 
     def on_reorder_page(self, _notebook, page, page_num):
         if self.reorder_page_callback is not None:

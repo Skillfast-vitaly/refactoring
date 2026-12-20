@@ -304,7 +304,7 @@ class Transfers:
     def on_focus(self, *_args):
 
         self.update_model()
-        self.window.notebook.remove_tab_changed(self.transfer_page)
+        self.window.notebook.clear_tab_highlight(self.transfer_page)
 
         if self.container.get_parent().get_visible():
             self.tree_view.grab_focus()
@@ -411,7 +411,7 @@ class Transfers:
 
         if self.window.current_page_id != self.transfer_page.id:
             if transfer is not None and transfer.iterator is None:
-                self.window.notebook.request_tab_changed(self.transfer_page)
+                self.window.notebook.highlight_tab(self.transfer_page)
                 transfer.iterator = self.PENDING_ITERATOR_ADD
 
             # No need to do unnecessary work if transfers are not visible
