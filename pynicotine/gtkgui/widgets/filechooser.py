@@ -343,7 +343,7 @@ class FileChooserButton:
             self.selected_function()
 
         except TypeError:
-            # No function defined
+            # This also catches TypeError raised inside the selection callback.
             pass
 
     def on_open_file_chooser(self, *_args):
