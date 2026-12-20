@@ -11,7 +11,7 @@ class DialogError(Exception):
     pass
 
 
-class FileChooserTest(unittest.TestCase):
+class ChooserFixture(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -29,7 +29,13 @@ class FileChooserTest(unittest.TestCase):
         }
         source = Path(__file__).resolve().parents[2] / "gtkgui" / "widgets" / "filechooser.py"
         with patch.dict(sys.modules, modules):
-            cls.chooser_type = runpy.run_path(str(source))["FileChooser"]
+            cls.module = runpy.run_path(str(source))
+            cls.chooser_type = cls.module["FileChooser"]
+            cls.gtk = repository.Gtk
+            cls.gtk.FileChooserAction = SimpleNamespace(OPEN=1, SELECT_FOLDER=2, SAVE=3)
+
+
+class FileChooserTest(ChooserFixture):
 
     def make_chooser(self, multiple=False):
         chooser = self.chooser_type.__new__(self.chooser_type)
@@ -98,3 +104,69 @@ class FileChooserTest(unittest.TestCase):
         callback.assert_not_called()
         self.assertIsNone(self.chooser_type.active_chooser)
         self.assertEqual(chooser.__dict__, {})
+
+
+class ChooserModeTest(ChooserFixture):
+
+    def setUp(self):
+        self.parent = SimpleNamespace(widget=object())
+        self.gtk.FileDialog = Mock()
+        self.gtk.FileChooserNative = Mock()
+        self.addCleanup(setattr, self.module["FileChooser"], "active_chooser", None)
+
+    def check_dialog(self, name, method, **kwargs):
+        chooser = self.module[name](self.parent, Mock(), **kwargs)
+        dialog = self.gtk.FileDialog.return_value
+        chooser.present()
+        getattr(dialog, method).assert_called_once_with(parent=self.parent.widget, callback=chooser.on_finish)
+        self.assertIs(chooser.finish_method, getattr(dialog, method + "_finish"))
+        self.gtk.FileChooserNative.assert_not_called()
+        return dialog
+
+    def check_native(self, name, expected_action, **kwargs):
+        self.gtk.FileDialog.side_effect = AttributeError
+        chooser = self.module[name](self.parent, Mock(), **kwargs)
+        chooser.present()
+        dialog = self.gtk.FileChooserNative.return_value
+        self.gtk.FileChooserNative.assert_called_once()
+        action = self.gtk.FileChooserNative.call_args.kwargs["action"]
+        if dialog.set_action.called:
+            action = dialog.set_action.call_args.args[0]
+        self.assertEqual(action, expected_action)
+        dialog.show.assert_called_once_with()
+        return dialog
+
+    def test_open_file(self):
+        '''Один файл открывается обычным методом диалога.'''
+        self.check_dialog("FileChooser", "open")
+
+    def test_open_many_files(self):
+        '''Групповой выбор файлов использует парные методы открытия и завершения.'''
+        self.check_dialog("FileChooser", "open_multiple", select_multiple=True)
+
+    def test_open_folder(self):
+        '''Выбор папки не вызывает открытие файла.'''
+        dialog = self.check_dialog("FolderChooser", "select_folder")
+        dialog.open.assert_not_called()
+
+    def test_open_many_folders(self):
+        '''Несколько папок выбираются одним вызовом диалога.'''
+        self.check_dialog("FolderChooser", "select_multiple_folders", select_multiple=True)
+
+    def test_save_name(self):
+        '''Диалог сохранения один раз получает предложенное имя.'''
+        dialog = self.check_dialog("FileChooserSave", "save", initial_file="report.txt")
+        dialog.set_initial_name.assert_called_once_with("report.txt")
+
+    def test_native_open(self):
+        '''Старый интерфейс открывает файл в режиме OPEN.'''
+        self.check_native("FileChooser", self.gtk.FileChooserAction.OPEN)
+
+    def test_native_folder(self):
+        '''В старом интерфейсе итоговое действие выбирает папку.'''
+        self.check_native("FolderChooser", self.gtk.FileChooserAction.SELECT_FOLDER)
+
+    def test_native_save(self):
+        '''В старом интерфейсе сохраняется имя и используется действие SAVE.'''
+        dialog = self.check_native("FileChooserSave", self.gtk.FileChooserAction.SAVE, initial_file="report.txt")
+        dialog.set_current_name.assert_called_once_with("report.txt")
