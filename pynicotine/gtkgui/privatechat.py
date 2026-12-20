@@ -490,11 +490,7 @@ class PrivateChat:
         # Update tray icon and show urgency hint
         self.chats.highlight_user(self.user)
 
-        if config.sections["notifications"]["notification_popup_private_message"]:
-            core.notifications.show_private_chat_notification(
-                self.user, text,
-                title=_("Private Message from %(user)s") % {"user": self.user}
-            )
+        core.notifications.notify_private_message(self.user, text)
 
     def _update_offline_message_header(self, is_offline_message, timestamp_format):
 
