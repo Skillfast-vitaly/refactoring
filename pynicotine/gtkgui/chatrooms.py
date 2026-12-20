@@ -839,8 +839,7 @@ class ChatRoom:
                     high_priority=True
                 )
 
-        if (self.chatrooms.get_current_page() == self.container
-                and self.window.current_page_id == self.window.chatrooms_page.id and self.window.is_active()):
+        if self.chatrooms.is_page_active(self.container):
             # Don't show notifications if the chat is open and the window is in use
             return
 

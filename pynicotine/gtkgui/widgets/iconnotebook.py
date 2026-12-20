@@ -489,6 +489,13 @@ class IconNotebook:
     def get_current_page(self):
         return self.get_nth_page(self.widget.get_current_page())
 
+    def is_page_active(self, page):
+        return (
+            self.get_current_page() == page
+            and (self.parent_page is None or self.window.current_page_id == self.parent_page.id)
+            and self.window.is_active()
+        )
+
     def set_current_page(self, page):
         page_num = self.page_num(page)
         self.widget.set_current_page(page_num)
