@@ -401,6 +401,37 @@ class MainWindow(Window):
     def on_window_visible_changed(self, *_args):
         self.application.tray_icon.update()
 
+    def place_buddy_list(self, container, side_toolbar, mode):
+        if mode not in {"tab", "chatrooms", "always"}:
+            mode = "tab"
+
+        parent = container.get_parent()
+        destinations = {
+            "always": self.buddy_list_container,
+            "chatrooms": self.chatrooms_buddy_list_container,
+            "tab": self.userlist_content
+        }
+        destination = destinations[mode]
+        if parent == destination:
+            return
+
+        if parent in destinations.values():
+            parent.remove(container)
+            if parent != self.userlist_content:
+                parent.set_visible(False)
+
+        if mode == "tab":
+            side_toolbar.set_visible(False)
+
+        if GTK_API_VERSION >= 4:
+            destination.append(container)
+        else:
+            destination.add(container)
+
+        if mode != "tab":
+            side_toolbar.set_visible(True)
+            destination.set_visible(True)
+
     def has_chat_highlights(self):
         return bool(self.chatrooms.highlighted_rooms or self.privatechat.highlighted_users)
 
