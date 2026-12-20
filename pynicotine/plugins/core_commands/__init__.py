@@ -350,10 +350,13 @@ class Plugin(BasePlugin):
     def clear_command(self, _args, user=None, room=None):
 
         if room is not None:
-            self.core.chatrooms.clear_room_messages(room)
-
+            chat, target = self.core.chatrooms, room
         elif user is not None:
-            self.core.privatechat.clear_private_messages(user)
+            chat, target = self.core.privatechat, user
+        else:
+            return
+
+        chat.clear_messages(target)
 
     def me_command(self, args, **_unused):
         self.send_message("/me " + args)  # /me is sent as plain text
