@@ -27,6 +27,21 @@ from pynicotine.gtkgui.widgets.accelerator import Accelerator
 from pynicotine.gtkgui.widgets.theme import add_css_class
 
 
+class _ChatDrafts:
+    def __init__(self):
+        self._texts = {}
+
+    def save_from(self, entity, get_text):
+        if entity:
+            self._texts[entity] = get_text()
+
+    def get(self, entity):
+        return self._texts.get(entity, "")
+
+    def discard(self, entity):
+        self._texts.pop(entity, None)
+
+
 class ChatEntry:
     """Custom text entry with support for chat commands and completions."""
 
@@ -42,7 +57,7 @@ class ChatEntry:
         self.spell_checker = None
         self.entity = None
         self.chat_view = None
-        self.unsent_messages = {}
+        self._drafts = _ChatDrafts()
         self.completions = {}
         self.current_completions = []
         self.completion_index = 0
@@ -81,7 +96,7 @@ class ChatEntry:
         self.__dict__.clear()
 
     def clear_unsent_message(self, entity):
-        self.unsent_messages.pop(entity, None)
+        self._drafts.discard(entity)
 
     def grab_focus(self):
         self.widget.grab_focus()
@@ -137,9 +152,7 @@ class ChatEntry:
 
     def set_parent(self, entity=None, container=None, chat_view=None):
 
-        if self.entity:
-            self.unsent_messages[self.entity] = self.widget.get_text()
-
+        self._drafts.save_from(self.entity, self.widget.get_text)
         self.entity = entity
         self.chat_view = chat_view
 
@@ -151,7 +164,7 @@ class ChatEntry:
         if container is None:
             return
 
-        unsent_message = self.unsent_messages.get(entity, "")
+        unsent_message = self._drafts.get(entity)
 
         if GTK_API_VERSION >= 4:
             container.append(self.widget)  # pylint: disable=no-member

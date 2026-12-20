@@ -25,39 +25,14 @@ from pynicotine.logfacility import log
 from pynicotine.utils import execute_command
 
 
-class Notifications:
-    __slots__ = ("tts", "_tts_thread")
+class _SpeechQueue:
+    __slots__ = ("messages", "_thread")
 
     def __init__(self):
+        self.messages = deque()
+        self._thread = None
 
-        self.tts = deque()
-        self._tts_thread = None
-
-        events.connect("quit", self._quit)
-
-    def _quit(self):
-        self.tts.clear()
-
-    # Notification Messages #
-
-    def show_notification(self, message, title=None):
-        events.emit("show-notification", message, title=title)
-
-    def show_chatroom_notification(self, room, message, title=None, high_priority=False):
-        events.emit("show-chatroom-notification", room, message, title=title, high_priority=high_priority)
-
-    def show_download_notification(self, message, title=None, high_priority=False):
-        events.emit("show-download-notification", message, title=title, high_priority=high_priority)
-
-    def show_private_chat_notification(self, username, message, title=None):
-        events.emit("show-private-chat-notification", username, message, title=title)
-
-    def show_search_notification(self, search_token, message, title=None):
-        events.emit("show-search-notification", search_token, message, title=title)
-
-    # TTS #
-
-    def new_tts(self, message, args=None):
+    def enqueue(self, message, args=None):
 
         if not config.sections["ui"]["speechenabled"]:
             return
@@ -74,20 +49,60 @@ class Notifications:
                 log.add(_("Text-to-speech for message failed: %s"), error)
                 return
 
-        self.tts.append(message)
+        self.messages.append(message)
 
-        if self._tts_thread and self._tts_thread.is_alive():
+        if self._thread and self._thread.is_alive():
             return
 
-        self._tts_thread = Thread(target=self.play_tts, name="TTS", daemon=True)
-        self._tts_thread.start()
+        self._thread = Thread(target=self.play, name="TTS", daemon=True)
+        self._thread.start()
 
-    def play_tts(self):
+    def play(self):
 
-        while self.tts:
+        while self.messages:
             try:
-                message = self.tts.popleft()
+                message = self.messages.popleft()
                 execute_command(config.sections["ui"]["speechcommand"], message, background=False, hidden=True)
 
             except Exception as error:
                 log.add(_("Text-to-speech for message failed: %s"), error)
+
+
+class Notifications:
+    __slots__ = ("_speech",)
+
+    def __init__(self):
+        self._speech = _SpeechQueue()
+        events.connect("quit", self._quit)
+
+    @property
+    def tts(self):
+        return self._speech.messages
+
+    @tts.setter
+    def tts(self, messages):
+        self._speech.messages = messages
+
+    def _quit(self):
+        self.tts.clear()
+
+    def show_notification(self, message, title=None):
+        events.emit("show-notification", message, title=title)
+
+    def show_chatroom_notification(self, room, message, title=None, high_priority=False):
+        events.emit("show-chatroom-notification", room, message, title=title, high_priority=high_priority)
+
+    def show_download_notification(self, message, title=None, high_priority=False):
+        events.emit("show-download-notification", message, title=title, high_priority=high_priority)
+
+    def show_private_chat_notification(self, username, message, title=None):
+        events.emit("show-private-chat-notification", username, message, title=title)
+
+    def show_search_notification(self, search_token, message, title=None):
+        events.emit("show-search-notification", search_token, message, title=title)
+
+    def new_tts(self, message, args=None):
+        self._speech.enqueue(message, args)
+
+    def play_tts(self):
+        self._speech.play()
