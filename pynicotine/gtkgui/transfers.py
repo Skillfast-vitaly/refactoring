@@ -312,6 +312,13 @@ class Transfers:
 
         return False
 
+    @property
+    def transfer_manager(self):
+        raise NotImplementedError
+
+    def start(self):
+        self.init_transfers(self.transfer_manager.transfers.values())
+
     def init_transfers(self, transfer_list):
 
         self.transfer_list = transfer_list
@@ -879,16 +886,14 @@ class Transfers:
         raise NotImplementedError
 
     def retry_selected_transfers(self):
-        # Implemented in subclasses
-        raise NotImplementedError
+        self.transfer_manager.retry_transfers(self.selected_transfers)
 
     def abort_selected_transfers(self):
         # Implemented in subclasses
         raise NotImplementedError
 
     def remove_selected_transfers(self):
-        # Implemented in subclasses
-        raise NotImplementedError
+        self.transfer_manager.clear_transfers(self.selected_transfers)
 
     def abort_transfer(self, transfer, status_message=None, update_parent=True):
         if status_message is not None and status_message != TransferStatus.QUEUED:

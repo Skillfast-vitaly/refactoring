@@ -790,6 +790,9 @@ class Downloads(Transfers):
         if self._enqueue_transfer(transfer, bypass_filter=bypass_filter):
             self._update_transfer(transfer)
 
+    def retry_transfers(self, transfers):
+        self.retry_downloads(transfers)
+
     def retry_downloads(self, downloads):
 
         num_downloads = len(downloads)
@@ -808,6 +811,9 @@ class Downloads(Transfers):
 
     def abort_transfers(self, transfers, *, status=TransferStatus.PAUSED):
         self._abort_batch(transfers, status, "abort-downloads", denied_message=None)
+
+    def clear_transfers(self, transfers=None, *, statuses=None, clear_deleted=False):
+        self.clear_downloads(transfers, statuses=statuses, clear_deleted=clear_deleted)
 
     def clear_downloads(self, downloads=None, statuses=None, clear_deleted=False):
 

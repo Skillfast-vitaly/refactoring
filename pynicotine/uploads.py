@@ -673,6 +673,9 @@ class Uploads(Transfers):
             # No active upload, transfer a queued upload immediately
             self._check_upload_queue(transfer)
 
+    def retry_transfers(self, transfers):
+        self.retry_uploads(transfers)
+
     def retry_uploads(self, uploads):
         for upload in uploads:
             self.retry_upload(upload)
@@ -683,6 +686,9 @@ class Uploads(Transfers):
 
     def abort_transfers(self, transfers, *, status=TransferStatus.CANCELLED, denied_message=None):
         self._abort_batch(transfers, status, "abort-uploads", denied_message)
+
+    def clear_transfers(self, transfers=None, *, statuses=None, denied_message=None):
+        self.clear_uploads(transfers, statuses=statuses, denied_message=denied_message)
 
     def clear_uploads(self, uploads=None, statuses=None, denied_message=None):
 
