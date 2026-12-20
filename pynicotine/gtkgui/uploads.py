@@ -120,7 +120,7 @@ class Uploads(Transfers):
         core.uploads.retry_uploads(self.selected_transfers)
 
     def abort_selected_transfers(self):
-        core.uploads.abort_uploads(self.selected_transfers, denied_message="Cancelled")
+        core.uploads.abort_transfers(self.selected_transfers, denied_message="Cancelled")
 
     def remove_selected_transfers(self):
         core.uploads.clear_uploads(uploads=self.selected_transfers)

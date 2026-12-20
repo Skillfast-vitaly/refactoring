@@ -110,7 +110,7 @@ class Downloads(Transfers):
         core.downloads.retry_downloads(self.selected_transfers)
 
     def abort_selected_transfers(self):
-        core.downloads.abort_downloads(self.selected_transfers)
+        core.downloads.abort_transfers(self.selected_transfers)
 
     def remove_selected_transfers(self):
         core.downloads.clear_downloads(downloads=self.selected_transfers)

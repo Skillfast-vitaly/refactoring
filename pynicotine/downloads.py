@@ -802,13 +802,10 @@ class Downloads(Transfers):
 
     def abort_downloads(self, downloads, status=TransferStatus.PAUSED):
 
-        ignored_statuses = {status, TransferStatus.FINISHED}
+        self.abort_transfers(downloads, status=status)
 
-        for download in downloads:
-            if download.status not in ignored_statuses:
-                self._abort_transfer(download, status=status, update_parent=False)
-
-        events.emit("abort-downloads", downloads, status)
+    def abort_transfers(self, transfers, *, status=TransferStatus.PAUSED):
+        self._abort_batch(transfers, status, "abort-downloads", denied_message=None)
 
     def clear_downloads(self, downloads=None, statuses=None, clear_deleted=False):
 
