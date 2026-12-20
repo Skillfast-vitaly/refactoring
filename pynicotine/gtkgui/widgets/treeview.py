@@ -625,9 +625,6 @@ class TreeView:
 
         self._selection.select_iter(iterator)
 
-    def select_all_rows(self):
-        self._selection.select_all()
-
     def unselect_all_rows(self):
         self._selection.unselect_all()
 
