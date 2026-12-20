@@ -33,7 +33,6 @@ from pynicotine.gtkgui.transfers import Transfers
 from pynicotine.gtkgui.widgets import clipboard
 from pynicotine.gtkgui.widgets.dialogs import OptionDialog
 from pynicotine.transfers import TransferStatus
-from pynicotine.utils import human_speed
 from pynicotine.utils import open_file_path
 from pynicotine.utils import open_folder_path
 
@@ -121,15 +120,11 @@ class Downloads(Transfers):
         # Sync parent row updates with connection stats
         self._update_pending_parent_rows()
 
-        download_bandwidth = human_speed(download_bandwidth)
-        download_bandwidth_text = f"{download_bandwidth} ( {len(core.downloads.active_users)} )"
+        speed = self._update_bandwidth_label(download_bandwidth, len(core.downloads.active_users))
 
-        if self.window.download_status_label.get_text() == download_bandwidth_text:
-            return
-
-        self.window.download_status_label.set_text(download_bandwidth_text)
-        self.window.application.tray_icon.set_download_status(
-            _("Downloads: %(speed)s") % {"speed": download_bandwidth})
+        if speed is not None:
+            self.window.application.tray_icon.set_download_status(
+                _("Downloads: %(speed)s") % {"speed": speed})
 
     def on_try_clear_queued(self, *_args):
 

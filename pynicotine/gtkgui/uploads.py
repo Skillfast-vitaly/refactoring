@@ -35,7 +35,6 @@ from pynicotine.gtkgui.transfers import Transfers
 from pynicotine.gtkgui.widgets import clipboard
 from pynicotine.gtkgui.widgets.dialogs import OptionDialog
 from pynicotine.transfers import TransferStatus
-from pynicotine.utils import human_speed
 from pynicotine.utils import open_file_path
 from pynicotine.utils import open_folder_path
 
@@ -131,15 +130,11 @@ class Uploads(Transfers):
         # Sync parent row updates with connection stats
         self._update_pending_parent_rows()
 
-        upload_bandwidth = human_speed(upload_bandwidth)
-        upload_bandwidth_text = f"{upload_bandwidth} ( {len(core.uploads.active_users)} )"
+        speed = self._update_bandwidth_label(upload_bandwidth, len(core.uploads.active_users))
 
-        if self.window.upload_status_label.get_text() == upload_bandwidth_text:
-            return
-
-        self.window.upload_status_label.set_text(upload_bandwidth_text)
-        self.window.application.tray_icon.set_upload_status(
-            _("Uploads: %(speed)s") % {"speed": upload_bandwidth})
+        if speed is not None:
+            self.window.application.tray_icon.set_upload_status(
+                _("Uploads: %(speed)s") % {"speed": speed})
 
     def shutdown_request(self):
 
