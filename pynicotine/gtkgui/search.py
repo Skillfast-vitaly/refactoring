@@ -23,7 +23,6 @@
 
 import operator
 import os
-import re
 
 from collections import deque
 from itertools import islice
@@ -55,7 +54,7 @@ from pynicotine.gtkgui.widgets.treeview import create_grouping_menu
 from pynicotine.logfacility import log
 from pynicotine.search import SEARCH_MODES
 from pynicotine.search import SearchTarget
-from pynicotine.shares import FileTypes
+from pynicotine.search_filters import parse_result_filters
 from pynicotine.slskmessages import FileListMessage
 from pynicotine.utils import factorize
 from pynicotine.utils import humanize
@@ -390,23 +389,12 @@ class Searches(IconNotebook):
 
 class Search:
 
-    FILTER_GENERIC_FILE_TYPES = (
-        ("audio", FileTypes.AUDIO),
-        ("executable", FileTypes.EXECUTABLE),
-        ("image", FileTypes.IMAGE),
-        ("video", FileTypes.VIDEO),
-        ("document", FileTypes.DOCUMENT),
-        ("text", FileTypes.TEXT),
-        ("archive", FileTypes.ARCHIVE)
-    )
     FILTER_PRESETS = {
         "filterbr": ("!0", "128 <=192", ">192 <320", "=320", ">320"),
         "filtersize": (">50MiB", ">20MiB <=50MiB", ">10MiB <=20MiB", ">5MiB <=10MiB", "<=5MiB"),
         "filtertype": ("audio", "image", "video", "document", "text", "archive", "!executable", "audio image text"),
         "filterlength": (">15:00", ">8:00 <=15:00", ">5:00 <=8:00", ">2:00 <=5:00", "<=2:00")
     }
-    FILTER_SPLIT_DIGIT_PATTERN = re.compile(r"(?:[|&\s])+(?<![<>!=]\s)")  # [pipe, ampersand, space]
-    FILTER_SPLIT_TEXT_PATTERN = re.compile(r"(?:[|&,;\s])+(?<!!\s)")      # [pipe, ampersand, comma, semicolon, space]
     FILTERS_EMPTY = {
         "filterin": (None, ""),
         "filterout": (None, ""),
@@ -1803,79 +1791,12 @@ class Search:
 
         self.refiltering = True
 
-        filter_in = filter_out = filter_size = filter_bitrate = filter_country = filter_file_type = filter_length = None
-        filter_in_str = self.filter_include_combobox.get_text().strip()
-        filter_out_str = self.filter_exclude_combobox.get_text().strip()
-        filter_size_str = self.filter_file_size_combobox.get_text().strip()
-        filter_bitrate_str = self.filter_bitrate_combobox.get_text().strip()
-        filter_country_str = self.filter_country_combobox.get_text().strip()
-        filter_file_type_str = self.filter_file_type_combobox.get_text().strip()
-        filter_length_str = self.filter_length_combobox.get_text().strip()
-        filter_free_slot = self.filter_free_slot_button.get_active()
+        text_fields = {field: combobox.get_text() for field, combobox in self.filter_comboboxes.items()}
+        filters, invalid_fields = parse_result_filters(text_fields, self.filter_free_slot_button.get_active())
 
-        # Include/exclude text
-        error_entries = set()
-
-        if filter_in_str:
-            try:
-                filter_in = re.compile(filter_in_str, flags=re.IGNORECASE)
-            except re.error:
-                error_entries.add(self.filter_include_entry)
-
-        if filter_out_str:
-            try:
-                filter_out = re.compile(filter_out_str, flags=re.IGNORECASE)
-            except re.error:
-                error_entries.add(self.filter_exclude_entry)
-
-        for entry in (self.filter_include_entry, self.filter_exclude_entry):
-            # Set red background if invalid regex pattern is detected
-            css_class_function = add_css_class if entry in error_entries else remove_css_class
-            css_class_function(entry, "error")
-
-        # Split at | pipes ampersands & space(s) but don't split <>=! math operators spaced before digit condition
-        seperator_pattern = self.FILTER_SPLIT_DIGIT_PATTERN
-
-        if filter_size_str:
-            filter_size = seperator_pattern.split(filter_size_str)
-
-        if filter_bitrate_str:
-            filter_bitrate = seperator_pattern.split(filter_bitrate_str)
-
-        if filter_length_str:
-            filter_length = seperator_pattern.split(filter_length_str)
-
-        # Split at commas, in addition to | pipes ampersands & space(s) but don't split ! not operator before condition
-        seperator_pattern = self.FILTER_SPLIT_TEXT_PATTERN
-
-        if filter_country_str:
-            filter_country = seperator_pattern.split(filter_country_str.upper())
-
-        if filter_file_type_str:
-            filter_file_type = seperator_pattern.split(filter_file_type_str.lower())
-
-            # Replace generic file type filters with real file extensions
-            for filter_name, file_extensions in self.FILTER_GENERIC_FILE_TYPES:
-                excluded_filter_name = f"!{filter_name}"
-
-                if filter_name in filter_file_type:
-                    filter_file_type.remove(filter_name)
-                    filter_file_type += list(file_extensions)
-
-                elif excluded_filter_name in filter_file_type:
-                    filter_file_type.remove(excluded_filter_name)
-                    filter_file_type += ["!" + x for x in file_extensions]
-
-        filters = {
-            "filterin": (filter_in, filter_in_str),
-            "filterout": (filter_out, filter_out_str),
-            "filtersize": (filter_size, filter_size_str),
-            "filterbr": (filter_bitrate, filter_bitrate_str),
-            "filterslot": (filter_free_slot, filter_free_slot),
-            "filtercc": (filter_country, filter_country_str),
-            "filtertype": (filter_file_type, filter_file_type_str),
-            "filterlength": (filter_length, filter_length_str),
-        }
+        for field in ("filterin", "filterout"):
+            css_class_function = add_css_class if field in invalid_fields else remove_css_class
+            css_class_function(self.filter_comboboxes[field].entry, "error")
 
         if self.filters == filters:
             # Filters have not changed, no need to refilter
