@@ -136,7 +136,7 @@ class Plugin(BasePlugin):
         if "error" in data:
             error_message = data["error"].get("message", False)
             if not error_message:
-                # This should not occur
+                # Some error responses have no message field.
                 error_message = data["error"]
             self.log(error_message)
             return None
@@ -149,7 +149,6 @@ class Plugin(BasePlugin):
                 self.log("Video unavailable")
 
             elif isinstance(total_results, bool):
-                # This should not occur
                 self.log("Youtube API appears to be broken")
             return None
 
@@ -168,7 +167,7 @@ class Plugin(BasePlugin):
             likes = data["statistics"].get("likeCount", "LIKES")
 
         except KeyError:
-            # This should not occur
+            # The response is missing a required metadata field.
             self.log('An error occurred while parsing id "%s"', video_id)
             return None
 
