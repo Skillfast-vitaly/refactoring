@@ -687,8 +687,8 @@ class Application:
     def on_keyboard_shortcuts(self, *_args):
 
         if self.shortcuts is None:
-            from pynicotine.gtkgui.dialogs.shortcuts import Shortcuts
-            self.shortcuts = Shortcuts(self)
+            from pynicotine.gtkgui.dialogs.shortcuts import create_shortcuts_dialog
+            self.shortcuts = create_shortcuts_dialog(self)
 
         self.shortcuts.present()
 

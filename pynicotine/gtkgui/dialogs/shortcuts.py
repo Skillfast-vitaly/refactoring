@@ -21,29 +21,24 @@ from pynicotine.gtkgui.widgets import ui
 from pynicotine.gtkgui.widgets.dialogs import Dialog
 
 
-class Shortcuts(Dialog):
+def create_shortcuts_dialog(application):
+    widget, _emoji_shortcut = ui.load(scope=application, path="dialogs/shortcuts.ui")
+    dialog = Dialog(widget=widget, parent=application.window)
+    application.window.set_help_overlay(widget)
 
-    def __init__(self, application):
+    if GTK_API_VERSION >= 4:
+        header_bar = widget.get_titlebar()
 
-        self.dialog, self.emoji_shortcut = ui.load(scope=self, path="dialogs/shortcuts.ui")
+        if header_bar is not None:
+            try:
+                header_bar.set_use_native_controls(True)  # pylint: disable=no-member
 
-        super().__init__(
-            widget=self.dialog,
-            parent=application.window
-        )
-        application.window.set_help_overlay(self.dialog)
+            except AttributeError:
+                # Older GTK version
+                pass
 
-        if GTK_API_VERSION >= 4:
-            header_bar = self.dialog.get_titlebar()
+    # Workaround for off-centered dialog on first run
+    widget.set_visible(True)
+    widget.set_visible(False)
 
-            if header_bar is not None:
-                try:
-                    header_bar.set_use_native_controls(True)  # pylint: disable=no-member
-
-                except AttributeError:
-                    # Older GTK version
-                    pass
-
-        # Workaround for off-centered dialog on first run
-        self.dialog.set_visible(True)
-        self.dialog.set_visible(False)
+    return dialog
