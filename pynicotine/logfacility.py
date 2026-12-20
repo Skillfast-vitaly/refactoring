@@ -42,6 +42,154 @@ class LogFile:
         self.last_active = time.monotonic()
 
 
+class _LogFileStore:
+    __slots__ = ("_files", "_report_error", "_report_debug")
+
+    def __init__(self, report_error, report_debug):
+        self._files = {}
+        self._report_error = report_error
+        self._report_debug = report_debug
+
+    def _get_log_file(self, folder_path, basename, should_create_file=True):
+
+        file_path = safe_path_join(folder_path, f"{basename}.log")
+        log_file = self._files.get(file_path)
+
+        if log_file is not None:
+            return log_file
+
+        file_path_encoded = encode_path(file_path)
+
+        if not should_create_file and not os.path.isfile(file_path_encoded):
+            return log_file
+
+        folder_path_encoded = encode_path(folder_path)
+
+        if not os.path.exists(folder_path_encoded):
+            os.makedirs(folder_path_encoded)
+
+        log_file = self._files[file_path] = LogFile(
+            path=file_path, handle=open(file_path_encoded, "ab+"))  # pylint: disable=consider-using-with
+
+        # Disable file access for outsiders
+        os.chmod(file_path_encoded, 0o600)
+
+        return log_file
+
+    def write(self, folder_path, basename, text, timestamp, should_log_file_on_error):
+
+        try:
+            log_file = self._get_log_file(folder_path, basename)
+            timestamp_format = config.sections["logging"]["log_timestamp"]
+
+            if timestamp_format:
+                timestamp = time.strftime(timestamp_format, time.localtime(timestamp))
+                text = f"{timestamp} {text}\n"
+            else:
+                text += "\n"
+
+            log_file.handle.write(text.encode("utf-8", "replace"))
+            log_file.last_active = time.monotonic()
+
+        except Exception as error:
+            self._report_error(_('Couldn\'t write to log file "%(filename)s": %(error)s'), {
+                "filename": safe_path_join(folder_path, f"{basename}.log"),
+                "error": error
+            }, should_log_file=should_log_file_on_error)
+
+    def _close_log_file(self, log_file):
+
+        try:
+            log_file.handle.close()
+
+        except OSError as error:
+            self._report_debug('Failed to close log file "%(filename)s": %(error)s', {
+                "filename": log_file.path,
+                "error": error
+            })
+
+        del self._files[log_file.path]
+
+    def close_all(self):
+        for log_file in self._files.copy().values():
+            self._close_log_file(log_file)
+
+    def close_inactive(self):
+
+        current_time = time.monotonic()
+
+        for log_file in self._files.copy().values():
+            if (current_time - log_file.last_active) >= 10:
+                self._close_log_file(log_file)
+
+    def _get_log_lines(self, log_file, num_lines):
+
+        file_handle = log_file.handle
+        file_handle.seek(0, os.SEEK_END)
+
+        blocks = deque()
+        read_offset = file_handle.tell()
+        lines_left = num_lines + 1
+
+        while lines_left > 0:
+            read_size = io.DEFAULT_BUFFER_SIZE
+            read_offset -= read_size
+
+            if read_offset < 0:
+                # Reached beginning of file, read remaining data
+                read_size += read_offset
+                read_offset = 0
+
+            file_handle.seek(read_offset)
+            block = file_handle.read(read_size)
+            blocks.appendleft(block)
+
+            if read_offset <= 0:
+                # Fewer lines in file than our limit, stop here
+                break
+
+            lines_left -= block.count(b'\n')
+
+        file_handle.seek(0, os.SEEK_END)
+        return b''.join(blocks).splitlines()[-num_lines:]
+
+    def read(self, folder_path, basename, num_lines):
+
+        lines = None
+        log_file = None
+
+        try:
+            log_file = self._get_log_file(folder_path, basename, should_create_file=False)
+
+            if log_file is not None:
+                lines = self._get_log_lines(log_file, num_lines)
+
+        except Exception as error:
+            self._report_error(_("Cannot access log file %(path)s: %(error)s"), {
+                "path": safe_path_join(folder_path, f"{basename}.log"),
+                "error": error
+            })
+
+        if log_file is not None:
+            self._close_log_file(log_file)
+
+        return lines
+
+    def operate(self, folder_path, basename, callback):
+
+        folder_path_encoded = encode_path(folder_path)
+        file_path = safe_path_join(folder_path, f"{basename}.log")
+
+        try:
+            if not os.path.isdir(folder_path_encoded):
+                os.makedirs(folder_path_encoded)
+
+            callback(file_path)
+
+        except Exception as error:
+            self._report_error(_("Cannot access log file %(path)s: %(error)s"), {"path": file_path, "error": error})
+
+
 class LogLevel:
     DEFAULT = "default"
     DOWNLOAD = "download"
@@ -57,7 +205,7 @@ class LogLevel:
 class Logger:
     __slots__ = ("debug_file_name", "downloads_file_name", "uploads_file_name", "debug_folder_path",
                  "transfer_folder_path", "room_folder_path", "private_chat_folder_path",
-                 "_log_levels", "_log_files")
+                 "_log_levels", "_file_store")
 
     PREFIXES = {
         LogLevel.DOWNLOAD: "Download",
@@ -90,10 +238,10 @@ class Logger:
         self.private_chat_folder_path = None
 
         self._log_levels = {LogLevel.DEFAULT}
-        self._log_files = {}
+        self._file_store = _LogFileStore(self._add, self.add_debug)
 
-        events.connect("quit", self._close_log_files)
-        events.schedule(delay=10, callback=self._close_inactive_log_files, repeat=True)
+        events.connect("quit", self._file_store.close_all)
+        events.schedule(delay=10, callback=self._file_store.close_inactive, repeat=True)
 
     # Log Levels #
 
@@ -128,85 +276,6 @@ class Logger:
         if log_level in log_levels:
             log_levels.remove(log_level)
 
-    # Log Files #
-
-    def _get_log_file(self, folder_path, basename, should_create_file=True):
-
-        file_path = safe_path_join(folder_path, f"{basename}.log")
-        log_file = self._log_files.get(file_path)
-
-        if log_file is not None:
-            return log_file
-
-        file_path_encoded = encode_path(file_path)
-
-        if not should_create_file and not os.path.isfile(file_path_encoded):
-            return log_file
-
-        folder_path_encoded = encode_path(folder_path)
-
-        if not os.path.exists(folder_path_encoded):
-            os.makedirs(folder_path_encoded)
-
-        log_file = self._log_files[file_path] = LogFile(
-            path=file_path, handle=open(file_path_encoded, "ab+"))  # pylint: disable=consider-using-with
-
-        # Disable file access for outsiders
-        os.chmod(file_path_encoded, 0o600)
-
-        return log_file
-
-    def write_log_file(self, folder_path, basename, text, timestamp=None):
-
-        folder_path = os.path.normpath(folder_path)
-
-        try:
-            log_file = self._get_log_file(folder_path, basename)
-            timestamp_format = config.sections["logging"]["log_timestamp"]
-
-            if timestamp_format:
-                timestamp = time.strftime(timestamp_format, time.localtime(timestamp))
-                text = f"{timestamp} {text}\n"
-            else:
-                text += "\n"
-
-            log_file.handle.write(text.encode("utf-8", "replace"))
-            log_file.last_active = time.monotonic()
-
-        except Exception as error:
-            # Avoid infinite recursion
-            should_log_file = (folder_path != self.debug_folder_path)
-
-            self._add(_('Couldn\'t write to log file "%(filename)s": %(error)s'), {
-                "filename": safe_path_join(folder_path, f"{basename}.log"),
-                "error": error
-            }, should_log_file=should_log_file)
-
-    def _close_log_file(self, log_file):
-
-        try:
-            log_file.handle.close()
-
-        except OSError as error:
-            self.add_debug('Failed to close log file "%(filename)s": %(error)s', {
-                "filename": log_file.path,
-                "error": error
-            })
-
-        del self._log_files[log_file.path]
-
-    def _close_log_files(self):
-        for log_file in self._log_files.copy().values():
-            self._close_log_file(log_file)
-
-    def _close_inactive_log_files(self):
-
-        current_time = time.monotonic()
-
-        for log_file in self._log_files.copy().values():
-            if (current_time - log_file.last_active) >= 10:
-                self._close_log_file(log_file)
-
     def _normalize_folder_path(self, folder_path):
         return os.path.normpath(os.path.expandvars(folder_path))
 
@@ -217,78 +286,20 @@ class Logger:
         self.room_folder_path = self._normalize_folder_path(config.sections["logging"]["roomlogsdir"])
         self.private_chat_folder_path = self._normalize_folder_path(config.sections["logging"]["privatelogsdir"])
 
+    def write_log_file(self, folder_path, basename, text, timestamp=None):
+        folder_path = os.path.normpath(folder_path)
+        # A failed write to the debug folder must not try to write back to it.
+        self._file_store.write(
+            folder_path, basename, text, timestamp, should_log_file_on_error=(folder_path != self.debug_folder_path))
+
     def open_log(self, folder_path, basename):
-        self._log_file_operation(folder_path, basename, self.open_log_callback)
-
-    def _get_log_lines(self, log_file, num_lines):
-
-        file_handle = log_file.handle
-        file_handle.seek(0, os.SEEK_END)
-
-        blocks = deque()
-        read_offset = file_handle.tell()
-        lines_left = num_lines + 1
-
-        while lines_left > 0:
-            read_size = io.DEFAULT_BUFFER_SIZE
-            read_offset -= read_size
-
-            if read_offset < 0:
-                # Reached beginning of file, read remaining data
-                read_size += read_offset
-                read_offset = 0
-
-            file_handle.seek(read_offset)
-            block = file_handle.read(read_size)
-            blocks.appendleft(block)
-
-            if read_offset <= 0:
-                # Fewer lines in file than our limit, stop here
-                break
-
-            lines_left -= block.count(b'\n')
-
-        file_handle.seek(0, os.SEEK_END)
-        return b''.join(blocks).splitlines()[-num_lines:]
+        self._file_store.operate(folder_path, basename, self.open_log_callback)
 
     def read_log(self, folder_path, basename, num_lines):
-
-        lines = None
-        log_file = None
-
-        try:
-            log_file = self._get_log_file(folder_path, basename, should_create_file=False)
-
-            if log_file is not None:
-                lines = self._get_log_lines(log_file, num_lines)
-
-        except Exception as error:
-            self._add(_("Cannot access log file %(path)s: %(error)s"), {
-                "path": safe_path_join(folder_path, f"{basename}.log"),
-                "error": error
-            })
-
-        if log_file is not None:
-            self._close_log_file(log_file)
-
-        return lines
+        return self._file_store.read(folder_path, basename, num_lines)
 
     def delete_log(self, folder_path, basename):
-        self._log_file_operation(folder_path, basename, self.delete_log_callback)
-
-    def _log_file_operation(self, folder_path, basename, callback):
-
-        folder_path_encoded = encode_path(folder_path)
-        file_path = safe_path_join(folder_path, f"{basename}.log")
-
-        try:
-            if not os.path.isdir(folder_path_encoded):
-                os.makedirs(folder_path_encoded)
-
-            callback(file_path)
-
-        except Exception as error:
-            self._add(_("Cannot access log file %(path)s: %(error)s"), {"path": file_path, "error": error})
+        self._file_store.operate(folder_path, basename, self.delete_log_callback)
 
     def open_log_callback(self, file_path):
         open_file_path(file_path, create_file=True)
