@@ -30,7 +30,7 @@ from pynicotine.config import config
 from pynicotine.core import core
 from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
-from pynicotine.gtkgui.popovers.uploadspeeds import UploadSpeeds
+from pynicotine.gtkgui.popovers.transferspeeds import TransferSpeeds
 from pynicotine.gtkgui.transfers import Transfers
 from pynicotine.gtkgui.widgets import clipboard
 from pynicotine.gtkgui.widgets.dialogs import OptionDialog
@@ -97,7 +97,10 @@ class Uploads(Transfers):
         ):
             events.connect(event_name, callback)
 
-        self.upload_speeds = UploadSpeeds(window)
+        self.upload_speeds = TransferSpeeds(
+            window=window, transfer_type="upload", menu_button=window.upload_status_button,
+            update_limits=lambda: core.uploads.update_transfer_limits()
+        )
 
     def start(self):
         self.init_transfers(core.uploads.transfers.values())

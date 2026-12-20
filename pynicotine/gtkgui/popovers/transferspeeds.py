@@ -25,9 +25,10 @@ from pynicotine.gtkgui.widgets.theme import add_css_class
 
 class TransferSpeeds(Popover):
 
-    def __init__(self, window, transfer_type):
+    def __init__(self, window, transfer_type, menu_button, update_limits):
 
         self.transfer_type = transfer_type
+        self.update_transfer_limits = update_limits
 
         (
             self.alt_speed_spinner,
@@ -44,6 +45,8 @@ class TransferSpeeds(Popover):
             show_callback=self.on_show
         )
 
+        self.set_menu_button(menu_button)
+
     def set_menu_button(self, menu_button):
 
         super().set_menu_button(menu_button)
@@ -51,10 +54,6 @@ class TransferSpeeds(Popover):
         if menu_button is not None and GTK_API_VERSION >= 4:
             inner_button = next(iter(menu_button))
             add_css_class(widget=inner_button, css_class="flat")
-
-    @staticmethod
-    def update_transfer_limits():
-        raise NotImplementedError
 
     def on_active_limit_toggled(self, *_args):
 
