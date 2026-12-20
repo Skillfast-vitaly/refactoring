@@ -183,10 +183,6 @@ class BaseImplementation:
     def set_upload_status(self, status):
         self._set_item_text(self.uploads_item, status)
 
-    def show_notification(self, title, message, action=None, action_target=None, high_priority=False):
-        # Implemented in subclasses
-        pass
-
     def unload(self, is_shutdown=True):
         # Implemented in subclasses
         pass
@@ -1254,8 +1250,9 @@ class TrayIcon:
 
     def show_notification(self, title, message, action=None, action_target=None, high_priority=False):
 
-        if self.implementation:
-            self.implementation.show_notification(
+        notify = getattr(self.implementation, "show_notification", None)
+        if notify is not None:
+            notify(
                 title=title, message=message, action=action, action_target=action_target,
                 high_priority=high_priority)
 
