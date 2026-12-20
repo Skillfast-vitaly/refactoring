@@ -678,21 +678,7 @@ class PluginHandler:
                     # Builtin module
                     continue
 
-            # Remove any event callbacks registered by the plugin
-            for callbacks in events._callbacks.values():  # pylint: disable=protected-access
-                for function in callbacks[:]:
-                    if function.__module__ is not None and function.__module__.split(".", 1)[0] == plugin_name:
-                        callbacks.remove(function)
-
-            # Remove any event callbacks scheduled by the plugin
-            for event_id, event in events._scheduler_events.copy().items():  # pylint: disable=protected-access
-                function = event.callback
-
-                if function is None:
-                    continue
-
-                if function.__module__ is not None and function.__module__.split(".", 1)[0] == plugin_name:
-                    events.cancel_scheduled(event_id)
+            events.remove_module_callbacks(plugin_name)
 
             if is_permanent and plugin_name in config.sections["plugins"]["enabled"]:
                 config.sections["plugins"]["enabled"].remove(plugin_name)
