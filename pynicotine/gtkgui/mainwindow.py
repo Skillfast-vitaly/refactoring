@@ -65,15 +65,63 @@ from pynicotine.utils import humanize
 from pynicotine.utils import open_folder_path
 
 
+class _AutoAway:
+
+    def __init__(self):
+        self.auto_away = False
+        self.away_timer_id = None
+        self.away_cooldown_time = 0
+
+    def set_auto_away(self, active=True):
+
+        if active:
+            self.auto_away = True
+            self.away_timer_id = None
+
+            if core.users.login_status != UserStatus.AWAY:
+                core.users.set_away_mode(True)
+
+            return
+
+        if self.auto_away:
+            self.auto_away = False
+
+            if core.users.login_status == UserStatus.AWAY:
+                core.users.set_away_mode(False)
+
+        # Reset away timer
+        self.remove_away_timer()
+        self.create_away_timer()
+
+    def create_away_timer(self):
+
+        if core.users.login_status != UserStatus.ONLINE:
+            return
+
+        away_interval = config.sections["server"]["autoaway"]
+
+        if away_interval > 0:
+            self.away_timer_id = events.schedule(delay=(60 * away_interval), callback=self.set_auto_away)
+
+    def remove_away_timer(self):
+        events.cancel_scheduled(self.away_timer_id)
+
+    def on_cancel_auto_away(self, *_args):
+
+        current_time = time.monotonic()
+
+        if (current_time - self.away_cooldown_time) >= 5:
+            self.set_auto_away(False)
+            self.away_cooldown_time = current_time
+
+
 class MainWindow(Window):
 
     def __init__(self, application):
 
         self.application = application
         self.current_page_id = ""
-        self.auto_away = False
-        self.away_timer_id = None
-        self.away_cooldown_time = 0
+        self.away_status = _AutoAway()
         self.gesture_click = None
         self.window_active_handler = None
         self.window_visible_handler = None
@@ -345,16 +393,16 @@ class MainWindow(Window):
 
             key_controller = Gtk.EventControllerKey()
             key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-            key_controller.connect("key-released", self.on_cancel_auto_away)
+            key_controller.connect("key-released", self.away_status.on_cancel_auto_away)
             self.widget.add_controller(key_controller)
 
         else:
             self.gesture_click = Gtk.GestureMultiPress(widget=self.widget)
-            self.widget.connect("key-release-event", self.on_cancel_auto_away)
+            self.widget.connect("key-release-event", self.away_status.on_cancel_auto_away)
 
         self.gesture_click.set_button(0)
         self.gesture_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        self.gesture_click.connect("pressed", self.on_cancel_auto_away)
+        self.gesture_click.connect("pressed", self.away_status.on_cancel_auto_away)
 
         # Clear notifications when main window is focused
         self.window_active_handler = self.widget.connect("notify::is-active", self.on_window_active_changed)
@@ -384,7 +432,7 @@ class MainWindow(Window):
 
         self.chatrooms.clear_notifications()
         self.privatechat.clear_notifications()
-        self.on_cancel_auto_away()
+        self.away_status.on_cancel_auto_away()
 
         self.set_urgency_hint(False)
 
@@ -981,9 +1029,9 @@ class MainWindow(Window):
 
         # Away mode
         if not is_away:
-            self.set_auto_away(False)
+            self.away_status.set_auto_away(False)
         else:
-            self.remove_away_timer()
+            self.away_status.remove_away_timer()
 
         # Status bar
         username = core.users.login_username
@@ -1058,50 +1106,6 @@ class MainWindow(Window):
 
     def on_create_room(self, *_args):
         self.chatrooms.on_create_room()
-
-    # Away Mode #
-
-    def set_auto_away(self, active=True):
-
-        if active:
-            self.auto_away = True
-            self.away_timer_id = None
-
-            if core.users.login_status != UserStatus.AWAY:
-                core.users.set_away_mode(True)
-
-            return
-
-        if self.auto_away:
-            self.auto_away = False
-
-            if core.users.login_status == UserStatus.AWAY:
-                core.users.set_away_mode(False)
-
-        # Reset away timer
-        self.remove_away_timer()
-        self.create_away_timer()
-
-    def create_away_timer(self):
-
-        if core.users.login_status != UserStatus.ONLINE:
-            return
-
-        away_interval = config.sections["server"]["autoaway"]
-
-        if away_interval > 0:
-            self.away_timer_id = events.schedule(delay=(60 * away_interval), callback=self.set_auto_away)
-
-    def remove_away_timer(self):
-        events.cancel_scheduled(self.away_timer_id)
-
-    def on_cancel_auto_away(self, *_args):
-
-        current_time = time.monotonic()
-
-        if (current_time - self.away_cooldown_time) >= 5:
-            self.set_auto_away(False)
-            self.away_cooldown_time = current_time
 
     # User Actions #
 
