@@ -496,6 +496,19 @@ class PrivateChat:
                 title=_("Private Message from %(user)s") % {"user": self.user}
             )
 
+    def _update_offline_message_header(self, is_offline_message, timestamp_format):
+
+        if not is_offline_message:
+            self.offline_message = False
+            return
+
+        if not self.offline_message:
+            self.chat_view.append_line(
+                _("* Messages sent while you were offline"), message_type="hilite",
+                timestamp_format=timestamp_format
+            )
+            self.offline_message = True
+
     def message_user(self, msg):
 
         is_outgoing_message = (msg.message_id is None)
@@ -519,17 +532,7 @@ class PrivateChat:
                     config.sections["ui"]["speechprivate"], {"user": tag_username, "message": message}
                 )
 
-        if not is_outgoing_message and not is_new_message:
-            if not self.offline_message:
-                self.chat_view.append_line(
-                    _("* Messages sent while you were offline"), message_type="hilite",
-                    timestamp_format=timestamp_format
-                )
-                self.offline_message = True
-
-        else:
-            self.offline_message = False
-
+        self._update_offline_message_header(not is_outgoing_message and not is_new_message, timestamp_format)
         self.chat_view.append_line(
             formatted_message, message_type=message_type, timestamp=timestamp, timestamp_format=timestamp_format,
             username=tag_username, usertag=usertag
