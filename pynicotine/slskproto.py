@@ -136,14 +136,6 @@ class UserAddress:
         self.last_update = time.monotonic()
 
 
-class ConnectionInitTimeoutError(Exception):
-    pass
-
-
-class ConnectionInitClosedError(Exception):
-    pass
-
-
 class NetworkInterfaces:
 
     IP_BIND_ADDRESS_NO_PORT = SO_BINDTODEVICE = None
@@ -1153,7 +1145,7 @@ class NetworkThread(Thread):
             inactive_conns.clear()
 
         if init_timeout_conns:
-            conn_error = ConnectionInitTimeoutError("Connection attempt timed out")
+            conn_error = "Connection attempt timed out"
 
             for conn in init_timeout_conns:
                 self._connect_error(conn_error, conn)
@@ -2594,7 +2586,7 @@ class NetworkThread(Thread):
         if not conn.is_established:
             if conn_error is None:
                 # Connection shut down gracefully (recv() returned 0 bytes)
-                conn_error = ConnectionInitClosedError("Connection closed during handshake")
+                conn_error = "Connection closed during handshake"
 
             self._connect_error(conn_error, conn)
 
