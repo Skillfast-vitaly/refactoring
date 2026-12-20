@@ -679,14 +679,10 @@ class Uploads(Transfers):
 
     def abort_uploads(self, uploads, denied_message=None, status=TransferStatus.CANCELLED):
 
-        ignored_statuses = {status, TransferStatus.FINISHED}
+        self.abort_transfers(uploads, status=status, denied_message=denied_message)
 
-        for upload in uploads:
-            if upload.status not in ignored_statuses:
-                self._abort_transfer(
-                    upload, status=status, denied_message=denied_message, update_parent=False)
-
-        events.emit("abort-uploads", uploads, status)
+    def abort_transfers(self, transfers, *, status=TransferStatus.CANCELLED, denied_message=None):
+        self._abort_batch(transfers, status, "abort-uploads", denied_message)
 
     def clear_uploads(self, uploads=None, statuses=None, denied_message=None):
 

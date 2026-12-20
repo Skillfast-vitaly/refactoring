@@ -489,7 +489,16 @@ class Transfers:
     def _append_transfer(self, transfer):
         self.transfers[transfer.username + transfer.virtual_path] = transfer
 
-    def _abort_transfer(self, transfer, status=None, denied_message=None):
+    def _abort_batch(self, transfers, status, event_name, denied_message):
+        ignored_statuses = {status, TransferStatus.FINISHED}
+        for transfer in transfers:
+            if transfer.status not in ignored_statuses:
+                self._abort_transfer(transfer, status=status, denied_message=denied_message, update_parent=False)
+
+        events.emit(event_name, transfers, status)
+
+    def _abort_transfer(self, transfer, status=None, denied_message=None, update_parent=True):
+        """Stop the transfer. Subclasses use update_parent for grouped rows."""
 
         username = transfer.username
         virtual_path = transfer.virtual_path
