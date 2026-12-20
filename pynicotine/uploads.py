@@ -179,6 +179,9 @@ class Uploads(Transfers):
         return new_size
 
     def get_downloading_users(self):
+        return self.get_active_and_queued_users()
+
+    def get_active_and_queued_users(self):
         return set(self.active_users).union(self.queued_users)
 
     def get_total_uploads_allowed(self):
@@ -210,6 +213,11 @@ class Uploads(Transfers):
         return bool(self.active_users or self.queued_users)
 
     def is_queue_limit_reached(self, username):
+        """Compatibility entry point returning the decision and reason."""
+        return self.check_queue_limits(username)
+
+    def check_queue_limits(self, username):
+        """Return (limit_reached, rejection_reason) for this user's queue."""
 
         file_limit = config.sections["transfers"]["filelimit"]
         queue_size_limit = config.sections["transfers"]["queuelimit"] * 1024 * 1024
@@ -458,7 +466,7 @@ class Uploads(Transfers):
                 enable_limits = False
 
         if enable_limits:
-            limit_reached, reason = self.is_queue_limit_reached(username)
+            limit_reached, reason = self.check_queue_limits(username)
 
             if limit_reached:
                 return False, reason, real_path, size
