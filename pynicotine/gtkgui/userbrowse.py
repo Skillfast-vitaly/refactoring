@@ -1220,9 +1220,9 @@ class UserBrowse:
                     # Already recursing, avoid duplicates
                     continue
 
-                for folder_path, files in core.userbrowse.iter_matching_folders(
-                    selected_folder_path, browsed_user=core.userbrowse.users[self.user], recurse=True
-                ):
+                browsed_user = core.userbrowse.users[self.user]
+
+                for folder_path, files in browsed_user.iter_matching_folders(selected_folder_path, recurse=True):
                     for file_data in files:
                         _code, basename, file_size, _ext, file_attributes, *_unused = file_data
                         _bitrate, length, *_unused = FileListMessage.parse_file_attributes(file_attributes)
