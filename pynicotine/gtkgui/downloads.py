@@ -28,7 +28,7 @@ import os
 from pynicotine.core import core
 from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
-from pynicotine.gtkgui.popovers.downloadspeeds import DownloadSpeeds
+from pynicotine.gtkgui.popovers.transferspeeds import TransferSpeeds
 from pynicotine.gtkgui.transfers import Transfers
 from pynicotine.gtkgui.widgets import clipboard
 from pynicotine.gtkgui.widgets.dialogs import OptionDialog
@@ -94,7 +94,10 @@ class Downloads(Transfers):
         ):
             events.connect(event_name, callback)
 
-        self.download_speeds = DownloadSpeeds(window)
+        self.download_speeds = TransferSpeeds(
+            window=window, transfer_type="download", menu_button=window.download_status_button,
+            update_limits=lambda: core.downloads.update_transfer_limits()
+        )
 
     def start(self):
         self.init_transfers(core.downloads.transfers.values())
