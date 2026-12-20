@@ -226,8 +226,8 @@ class PrivateChat:
     def _on_peer_address(self, msg):
         """Server code 3.
 
-        Received a user's IP address, process any queued private
-        messages and check if the IP is ignored
+        Replay queued messages through the normal message handler.
+        That handler checks the sender's IP against the ignore list when the address is known.
         """
 
         username = msg.user
