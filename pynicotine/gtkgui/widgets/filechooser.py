@@ -59,12 +59,7 @@ class FileChooser:
             self.using_new_api = True
             self.file_chooser = Gtk.FileDialog(title=title, modal=True)
 
-            if select_multiple:
-                self.select_method = self.file_chooser.open_multiple
-                self.finish_method = self.file_chooser.open_multiple_finish
-            else:
-                self.select_method = self.file_chooser.open
-                self.finish_method = self.file_chooser.open_finish
+            self.select_method, self.finish_method = self._dialog_methods()
 
             if initial_folder:
                 self.file_chooser.set_initial_folder(Gio.File.new_for_path(initial_folder))
@@ -77,7 +72,7 @@ class FileChooser:
                 title=title,
                 select_multiple=select_multiple,
                 modal=True,
-                action=Gtk.FileChooserAction.OPEN
+                action=self._native_action()
             )
             self.file_chooser.connect("response", self.on_response)
 
@@ -91,6 +86,15 @@ class FileChooser:
 
             if initial_folder:
                 self.file_chooser.set_current_folder(initial_folder)
+
+    @staticmethod
+    def _native_action():
+        return Gtk.FileChooserAction.OPEN
+
+    def _dialog_methods(self):
+        if self.select_multiple:
+            return self.file_chooser.open_multiple, self.file_chooser.open_multiple_finish
+        return self.file_chooser.open, self.file_chooser.open_finish
 
     def _get_selected_paths(self, selected_file=None, selected_files=None):
 
@@ -172,17 +176,14 @@ class FolderChooser(FileChooser):
 
         self.file_chooser.set_accept_label(_("_Select"))
 
-        if not self.using_new_api:
-            self.file_chooser.set_action(Gtk.FileChooserAction.SELECT_FOLDER)
-            return
+    @staticmethod
+    def _native_action():
+        return Gtk.FileChooserAction.SELECT_FOLDER
 
-        if select_multiple:
-            self.select_method = self.file_chooser.select_multiple_folders
-            self.finish_method = self.file_chooser.select_multiple_folders_finish
-            return
-
-        self.select_method = self.file_chooser.select_folder
-        self.finish_method = self.file_chooser.select_folder_finish
+    def _dialog_methods(self):
+        if self.select_multiple:
+            return self.file_chooser.select_multiple_folders, self.file_chooser.select_multiple_folders_finish
+        return self.file_chooser.select_folder, self.file_chooser.select_folder_finish
 
 
 class ImageChooser(FileChooser):
@@ -245,14 +246,17 @@ class FileChooserSave(FileChooser):
             self.file_chooser.set_do_overwrite_confirmation(True)  # pylint: disable=no-member
 
         if not self.using_new_api:
-            self.file_chooser.set_action(Gtk.FileChooserAction.SAVE)
             self.file_chooser.set_current_name(initial_file)
             return
 
-        self.select_method = self.file_chooser.save
-        self.finish_method = self.file_chooser.save_finish
-
         self.file_chooser.set_initial_name(initial_file)
+
+    @staticmethod
+    def _native_action():
+        return Gtk.FileChooserAction.SAVE
+
+    def _dialog_methods(self):
+        return self.file_chooser.save, self.file_chooser.save_finish
 
 
 class FileChooserButton:
