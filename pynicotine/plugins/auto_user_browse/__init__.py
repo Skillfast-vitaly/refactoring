@@ -43,7 +43,7 @@ class Plugin(BasePlugin):
         if user in self.processed_users:
             self.core.userbrowse.browse_user(user, switch_page=False)
 
-    def user_status_notification(self, user, status, _privileged):
+    def user_status_notification(self, user, status, privileged):
 
         if status == UserStatus.OFFLINE:
             self.processed_users.discard(user)
