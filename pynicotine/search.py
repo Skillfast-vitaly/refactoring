@@ -24,6 +24,9 @@
 from itertools import islice
 from operator import itemgetter
 from shlex import shlex
+from typing import List
+from typing import NamedTuple
+from typing import Optional
 
 from pynicotine.config import config
 from pynicotine.core import core
@@ -42,19 +45,29 @@ from pynicotine.slskmessages import WishlistSearch
 from pynicotine.utils import TRANSLATE_PUNCTUATION
 
 
+class ParsedSearchTerm(NamedTuple):
+    sanitized: Optional[str]
+    transmitted: Optional[str]
+    included_words: Optional[List[str]]
+    excluded_words: Optional[List[str]]
+
+
 class SearchRequest:
     __slots__ = ("token", "term", "term_sanitized", "term_transmitted", "included_words", "excluded_words",
                  "mode", "room", "users", "is_ignored")
 
     def __init__(self, token=None, term=None, term_sanitized=None, term_transmitted=None, included_words=None,
-                 excluded_words=None, mode="global", room=None, users=None, is_ignored=False):
+                 excluded_words=None, mode="global", room=None, users=None, is_ignored=False, *, parsed_term=None):
+
+        if parsed_term is None:
+            parsed_term = ParsedSearchTerm(term_sanitized, term_transmitted, included_words, excluded_words)
 
         self.token = token
         self.term = term
-        self.term_sanitized = term_sanitized
-        self.term_transmitted = term_transmitted
-        self.included_words = included_words
-        self.excluded_words = excluded_words
+        self.term_sanitized = parsed_term.sanitized
+        self.term_transmitted = parsed_term.transmitted
+        self.included_words = parsed_term.included_words
+        self.excluded_words = parsed_term.excluded_words
         self.mode = mode
         self.room = room
         self.users = users
@@ -149,12 +162,10 @@ class Search:
 
     def add_search(self, search_term, mode, room=None, users=None, is_ignored=False):
 
-        term_sanitized, term_transmitted, included_words, excluded_words = self.sanitize_search_term(search_term)
-
+        parsed_term = self.sanitize_search_term(search_term)
         self.searches[self.token] = search = SearchRequest(
-            token=self.token, term=search_term, term_sanitized=term_sanitized, term_transmitted=term_transmitted,
-            included_words=included_words, excluded_words=excluded_words, mode=mode, room=room, users=users,
-            is_ignored=is_ignored
+            token=self.token, term=search_term, mode=mode, room=room, users=users,
+            is_ignored=is_ignored, parsed_term=parsed_term
         )
 
         if not is_ignored:
@@ -254,7 +265,10 @@ class Search:
             search_term = " ".join(x for x in search_term_words if x).strip()
             search_term_transmitted = sanitized_search_term_transmitted
 
-        return search_term, search_term_transmitted, included_words, excluded_words
+        return ParsedSearchTerm(
+            sanitized=search_term, transmitted=search_term_transmitted,
+            included_words=included_words, excluded_words=excluded_words
+        )
 
     def process_search_term(self, search_term, mode, room=None, users=None):
 
