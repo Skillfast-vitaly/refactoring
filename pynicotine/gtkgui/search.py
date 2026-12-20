@@ -21,7 +21,6 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import operator
 import os
 
 from collections import deque
@@ -54,9 +53,9 @@ from pynicotine.gtkgui.widgets.treeview import create_grouping_menu
 from pynicotine.logfacility import log
 from pynicotine.search import SEARCH_MODES
 from pynicotine.search import SearchTarget
+from pynicotine.search_filters import matches_numeric_filter
 from pynicotine.search_filters import parse_result_filters
 from pynicotine.slskmessages import FileListMessage
-from pynicotine.utils import factorize
 from pynicotine.utils import humanize
 from pynicotine.utils import human_size
 from pynicotine.utils import human_speed
@@ -1113,81 +1112,6 @@ class Search:
         self.searches.add_filter_history_item(filter_id, value)
 
     @staticmethod
-    def _split_operator(condition):
-        """Returns (operation, digit)"""
-
-        operators = {
-            "<": operator.lt,
-            "<=": operator.le,
-            "==": operator.eq,
-            "!=": operator.ne,
-            ">=": operator.ge,
-            ">": operator.gt
-        }
-
-        if condition.startswith((">=", "<=", "==", "!=")):
-            return operators.get(condition[:2]), condition[2:]
-
-        if condition.startswith((">", "<")):
-            return operators.get(condition[:1]), condition[1:]
-
-        if condition.startswith(("=", "!")):
-            return operators.get(condition[:1] + "="), condition[1:]
-
-        return operator.ge, condition
-
-    def check_digit(self, result_filter, value, file_size=False):
-        """Check if any conditions in result_filter match value."""
-
-        allowed = blocked = False
-
-        for condition in result_filter:
-            operation, digit = self._split_operator(condition)
-
-            if file_size:
-                digit, factor = factorize(digit)
-
-                if digit is None:
-                    # Invalid Size unit
-                    continue
-
-                # Exact match unlikely, approximate to within +/- 0.1 MiB (or 1 MiB if over 100 MiB)
-                adjust = factor / 8 if factor > 1024 and digit < 104857600 else factor  # TODO: GiB
-
-            else:
-                adjust = 0
-
-                try:
-                    # Bitrate in Kb/s or Duration in seconds
-                    digit = int(digit)
-                except ValueError:
-                    if ":" not in digit:
-                        # Invalid syntax
-                        continue
-
-                    try:
-                        # Duration: Convert string from HH:MM:SS or MM:SS into Seconds as integer
-                        digit = sum(x * int(t) for x, t in zip([1, 60, 3600], reversed(digit.split(":"))))
-                    except ValueError:
-                        # Invalid Duration unit
-                        continue
-
-            if (digit - adjust) <= value <= (digit + adjust):
-                if operation is operator.eq:
-                    return True
-
-                if operation is operator.ne:
-                    return False
-
-            if value and operation(value, digit) and not blocked:
-                allowed = True
-                continue
-
-            blocked = True
-
-        return False if blocked else allowed
-
-    @staticmethod
     def check_country(result_filter, value):
 
         allowed = False
@@ -1260,13 +1184,13 @@ class Search:
             if filter_id == "filterslot" and row[11] > 0:
                 return False
 
-            if filter_id == "filtersize" and not self.check_digit(filter_value, row[12], file_size=True):
+            if filter_id == "filtersize" and not matches_numeric_filter(filter_value, row[12], file_size=True):
                 return False
 
-            if filter_id == "filterbr" and not self.check_digit(filter_value, row[13]):
+            if filter_id == "filterbr" and not matches_numeric_filter(filter_value, row[13]):
                 return False
 
-            if filter_id == "filterlength" and not self.check_digit(filter_value, row[14]):
+            if filter_id == "filterlength" and not matches_numeric_filter(filter_value, row[14]):
                 return False
 
         return True

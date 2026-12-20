@@ -111,6 +111,18 @@ class FileChooser:
 
         return selected
 
+    def _complete_selection(self, result):
+
+        if self.select_multiple:
+            selected = self._get_selected_paths(selected_files=result)
+        else:
+            selected = self._get_selected_paths(selected_file=result)
+
+        if selected:
+            self.callback(selected, self.callback_data)
+
+        self.destroy()
+
     def on_finish(self, _dialog, result):
 
         FileChooser.active_chooser = None
@@ -123,17 +135,7 @@ class FileChooser:
             self.destroy()
             return
 
-        selected = []
-
-        if self.select_multiple:
-            selected = self._get_selected_paths(selected_files=selected_result)
-        else:
-            selected = self._get_selected_paths(selected_file=selected_result)
-
-        if selected:
-            self.callback(selected, self.callback_data)
-
-        self.destroy()
+        self._complete_selection(selected_result)
 
     def on_response(self, _dialog, response_id):
 
@@ -144,15 +146,8 @@ class FileChooser:
             self.destroy()
             return
 
-        if self.select_multiple:
-            selected = self._get_selected_paths(selected_files=self.file_chooser.get_files())
-        else:
-            selected = self._get_selected_paths(selected_file=self.file_chooser.get_file())
-
-        if selected:
-            self.callback(selected, self.callback_data)
-
-        self.destroy()
+        get_selection = self.file_chooser.get_files if self.select_multiple else self.file_chooser.get_file
+        self._complete_selection(get_selection())
 
     def present(self):
 
