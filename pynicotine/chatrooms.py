@@ -563,6 +563,9 @@ class ChatRooms:
 
         core.pluginhandler.user_leave_chatroom_notification(msg.room, username)
 
+    def has_room_user(self, room, username):
+        return username in self.joined_rooms[room].users
+
     def get_room_tickers(self, room):
         return self.joined_rooms[room].tickers.copy()
 

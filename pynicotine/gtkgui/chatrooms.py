@@ -1049,7 +1049,7 @@ class ChatRoom:
         if iterator is None:
             return
 
-        if user not in core.chatrooms.joined_rooms[self.room].users:
+        if not core.chatrooms.has_room_user(self.room, user):
             # Private room member offline/not currently joined
             return
 
@@ -1081,7 +1081,7 @@ class ChatRoom:
         if iterator is None:
             return
 
-        if user not in core.chatrooms.joined_rooms[self.room].users:
+        if not core.chatrooms.has_room_user(self.room, user):
             # Private room member offline/not currently joined
             return
 
@@ -1117,7 +1117,7 @@ class ChatRoom:
         if iterator is None:
             return
 
-        if user not in core.chatrooms.joined_rooms[self.room].users:
+        if not core.chatrooms.has_room_user(self.room, user):
             # Private room member offline/not currently joined
             return
 
