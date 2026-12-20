@@ -221,10 +221,9 @@ class ChatRooms:
         # Replace non-ASCII characters
         room = room.strip().encode("ascii", errors="replace").decode()
 
-        # Remove two or more consecutive spaces
+        # Collapse ASCII whitespace, including tabs and line breaks, into single spaces.
         room = " ".join(room.split())
 
-        # Limit to 24 characters
         room = room[:cls.ROOM_NAME_MAX_LENGTH]
         return room
 
