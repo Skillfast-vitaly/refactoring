@@ -693,14 +693,11 @@ class ChatRoom:
         is_unignored = not (core.network_filter.is_user_ignored(username)
                             or core.network_filter.is_user_ip_ignored(username))
 
-        if self.room in core.chatrooms.private_rooms:
-            if username == core.chatrooms.private_rooms[self.room].owner:
-                weight = Pango.Weight.BOLD
+        role = core.chatrooms.private_room_role(self.room, username)
+        if role is not None:
+            weight = Pango.Weight.BOLD
+            if role == "owner":
                 underline = Pango.Underline.SINGLE
-
-            elif username in core.chatrooms.private_rooms[self.room].operators:
-                weight = Pango.Weight.BOLD
-                underline = Pango.Underline.NONE
 
         self.users_list_view.add_row([
             status_icon_name,
@@ -750,18 +747,10 @@ class ChatRoom:
 
             self.add_user_row(userdata)
 
-        private_room = core.chatrooms.private_rooms.get(self.room)
-
-        # List private room members who are offline/not currently joined
-        if private_room is not None:
-            owner = private_room.owner
-
-            for username in private_room.members:
-                if username not in self.users_list_view.iterators:
-                    self.add_user_row(UserData(username, status=UserStatus.OFFLINE))
-
-            if owner and owner not in self.users_list_view.iterators:
-                self.add_user_row(UserData(owner, status=UserStatus.OFFLINE))
+        # Add private room members who are not currently joined.
+        for username in core.chatrooms.iter_private_room_users(self.room):
+            if username not in self.users_list_view.iterators:
+                self.add_user_row(UserData(username, status=UserStatus.OFFLINE))
 
         self.users_list_view.unfreeze()
 

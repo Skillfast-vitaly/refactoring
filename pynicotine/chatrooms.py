@@ -270,6 +270,22 @@ class ChatRooms:
     def is_room_joined(self, room):
         return room in self.joined_rooms
 
+    def private_room_role(self, room, username):
+        private_room = self.private_rooms.get(room)
+        if private_room is not None:
+            if username == private_room.owner:
+                return "owner"
+            if username in private_room.operators:
+                return "operator"
+        return None
+
+    def iter_private_room_users(self, room):
+        private_room = self.private_rooms.get(room)
+        if private_room is not None:
+            yield from private_room.members
+            if private_room.owner:
+                yield private_room.owner
+
     def is_private_room_owned(self, room):
         private_room = self.private_rooms.get(room)
         return private_room is not None and private_room.owner == core.users.login_username
