@@ -188,6 +188,13 @@ class Searches(IconNotebook):
             self.window.update_title()
             break
 
+    def prepare_user_search(self, username):
+        window = self.window
+        window.lookup_action("search-mode").change_state(GLib.Variant.new_string("user"))
+        window.user_search_entry.set_text(username)
+        window.change_main_page(window.search_page)
+        GLib.idle_add(lambda: window.search_entry.grab_focus() == -1, priority=GLib.PRIORITY_HIGH_IDLE)
+
     def on_search_mode(self, action, state):
 
         action.set_state(state)
