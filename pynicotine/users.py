@@ -84,7 +84,7 @@ class Users:
             ("change-password", self._change_password),
             ("check-privileges", self._check_privileges),
             ("connect-to-peer", self._connect_to_peer),
-            ("peer-address", self._get_peer_address),
+            ("peer-address", self._on_peer_address),
             ("privileged-users", self._privileged_users),
             ("server-disconnect", self._server_disconnect),
             ("server-login", self._server_login),
@@ -311,7 +311,7 @@ class Users:
 
         log.add(_("Unable to connect to the server. Reason: %s"), msg.reason, title=_("Cannot Connect"))
 
-    def _get_peer_address(self, msg):
+    def _on_peer_address(self, msg):
         """Server code 3."""
 
         username = msg.user

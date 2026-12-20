@@ -301,7 +301,7 @@ class NetworkFilter:
         self._loaded_ip_country_data = False
 
         for event_name, callback in (
-            ("peer-address", self._get_peer_address),
+            ("peer-address", self._on_peer_address),
             ("quit", self._quit),
             ("server-disconnect", self._server_disconnect),
             ("start", self._start)
@@ -559,7 +559,7 @@ class NetworkFilter:
         if ip_address not in previous_ip_addresses:
             self._add_user_ip_to_list(ip_list, username, ip_address)
 
-    def _get_peer_address(self, msg):
+    def _on_peer_address(self, msg):
         """Server code 3."""
 
         username = msg.user

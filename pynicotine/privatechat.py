@@ -69,7 +69,7 @@ class PrivateChat:
 
         for event_name, callback in (
             ("message-user", self._message_user),
-            ("peer-address", self._get_peer_address),
+            ("peer-address", self._on_peer_address),
             ("quit", self._quit),
             ("server-login", self._server_login),
             ("server-disconnect", self._server_disconnect),
@@ -223,7 +223,7 @@ class PrivateChat:
         self._ctcp_query_times[username] = request_time
         self.send_message(username, f"{pynicotine.__application_name__} {pynicotine.__version__}")
 
-    def _get_peer_address(self, msg):
+    def _on_peer_address(self, msg):
         """Server code 3.
 
         Received a user's IP address, process any queued private
