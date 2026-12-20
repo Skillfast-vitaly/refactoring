@@ -194,45 +194,27 @@ class Buddies:
         self.save_buddy_list()
         events.emit("remove-buddy", username)
 
-    def set_buddy_note(self, username, note):
+    def _set_buddy_field(self, username, field, value, event_name):
 
         if username not in self.users:
             return
 
-        self.users[username].note = note
+        setattr(self.users[username], field, value)
         self.save_buddy_list()
 
-        events.emit("buddy-note", username, note)
+        events.emit(event_name, username, value)
+
+    def set_buddy_note(self, username, note):
+        self._set_buddy_field(username, "note", note, "buddy-note")
 
     def set_buddy_notify(self, username, notify):
-
-        if username not in self.users:
-            return
-
-        self.users[username].notify_status = notify
-        self.save_buddy_list()
-
-        events.emit("buddy-notify", username, notify)
+        self._set_buddy_field(username, "notify_status", notify, "buddy-notify")
 
     def set_buddy_prioritized(self, username, prioritized):
-
-        if username not in self.users:
-            return
-
-        self.users[username].is_prioritized = prioritized
-        self.save_buddy_list()
-
-        events.emit("buddy-prioritized", username, prioritized)
+        self._set_buddy_field(username, "is_prioritized", prioritized, "buddy-prioritized")
 
     def set_buddy_trusted(self, username, trusted):
-
-        if username not in self.users:
-            return
-
-        self.users[username].is_trusted = trusted
-        self.save_buddy_list()
-
-        events.emit("buddy-trusted", username, trusted)
+        self._set_buddy_field(username, "is_trusted", trusted, "buddy-trusted")
 
     def set_buddy_last_seen(self, username, is_online):
 
