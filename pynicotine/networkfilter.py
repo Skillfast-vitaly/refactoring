@@ -428,10 +428,9 @@ class NetworkFilter:
 
         if request_action == "add":
             # Get current IP for user, if known
-            online_address = core.users.addresses.get(username)
+            online_ip_address = core.users.get_online_ip(username)
 
-            if online_address:
-                online_ip_address, _port = online_address
+            if online_ip_address is not None:
                 ip_addresses.add(online_ip_address)
 
         elif request_action == "remove":
@@ -455,13 +454,7 @@ class NetworkFilter:
         """Try to match a username from watched and known connections, for
         updating an IP list item if the username is unspecified."""
 
-        for username, user_address in core.users.addresses.items():
-            user_ip_address, _user_port = user_address
-
-            if ip_address == user_ip_address:
-                return username
-
-        return None
+        return core.users.find_user_by_ip(ip_address)
 
     def get_country_code(self, ip_address):
 
@@ -510,13 +503,11 @@ class NetworkFilter:
             return True
 
         if not ip_address:
-            address = core.users.addresses.get(username)
+            ip_address = core.users.get_online_ip(username)
 
-            if not address:
+            if ip_address is None:
                 # Username not listed and is offline, so we can't filter it
                 return False
-
-            ip_address, _port = address
 
         if ip_address in ip_list:
             # IP filtered

@@ -134,6 +134,16 @@ class Users:
         if UINT32_LIMIT >= days > 0:
             core.send_message_to_server(GivePrivileges(username, days))
 
+    def get_online_ip(self, username):
+        address = self.addresses.get(username)
+        return address[0] if address else None
+
+    def find_user_by_ip(self, ip_address):
+        for username, (address, _port) in self.addresses.items():
+            if address == ip_address:
+                return username
+        return None
+
     def request_ip_address(self, username, notify=False):
 
         if self.login_status == UserStatus.OFFLINE:
