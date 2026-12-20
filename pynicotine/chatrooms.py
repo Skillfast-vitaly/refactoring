@@ -61,6 +61,28 @@ class PrivateRoom:
         self.members = set()
         self.operators = set()
 
+    def update_membership(self, update):
+        if update.owner:
+            self.owner = update.owner
+
+        if update.members:
+            self.members.update(update.members)
+
+        if update.operators:
+            self.operators.update(update.operators)
+
+
+class PrivateRoomUpdate:
+    """The membership values carried by one private-room event."""
+
+    __slots__ = ("room", "owner", "members", "operators")
+
+    def __init__(self, room, owner=None, members=None, operators=None):
+        self.room = room
+        self.owner = owner
+        self.members = members
+        self.operators = operators
+
 
 class ChatRooms:
     __slots__ = ("completions", "server_rooms", "joined_rooms", "private_rooms")
@@ -283,24 +305,15 @@ class ChatRooms:
         room_obj.users.add(user_data.username)
         core.users.update_room_user(room_obj.name, user_data)
 
-    def _update_private_room(self, room, owner=None, members=None, operators=None):
+    def _update_private_room(self, update):
 
+        room = update.room
         private_room = self.private_rooms.get(room)
 
         if private_room is None:
             private_room = self.private_rooms[room] = PrivateRoom(room)
 
-        if owner:
-            private_room.owner = owner
-
-        if members:
-            for member in members:
-                private_room.members.add(member)
-
-        if operators:
-            for operator in operators:
-                private_room.operators.add(operator)
-
+        private_room.update_membership(update)
         self.server_rooms.add(room)
 
     def _join_room(self, msg):
@@ -317,7 +330,7 @@ class ChatRooms:
         self.server_rooms.add(msg.room)
 
         if msg.private:
-            self._update_private_room(msg.room, owner=msg.owner, operators=msg.operators)
+            self._update_private_room(PrivateRoomUpdate(msg.room, owner=msg.owner, operators=msg.operators))
 
         for user_data in msg.users:
             self._update_room_user(room_obj, user_data)
@@ -340,7 +353,7 @@ class ChatRooms:
     def _private_room_users(self, msg):
         """Server code 133."""
 
-        self._update_private_room(msg.room, members=msg.users)
+        self._update_private_room(PrivateRoomUpdate(msg.room, members=msg.users))
 
     def _private_room_add_user(self, msg):
         """Server code 134."""
@@ -364,7 +377,7 @@ class ChatRooms:
         if msg.room in self.private_rooms:
             return
 
-        self._update_private_room(msg.room)
+        self._update_private_room(PrivateRoomUpdate(msg.room))
 
         if msg.room in self.joined_rooms:
             # Room tab previously opened, join room now
@@ -423,7 +436,7 @@ class ChatRooms:
     def _private_room_operators(self, msg):
         """Server code 148."""
 
-        self._update_private_room(msg.room, operators=msg.operators)
+        self._update_private_room(PrivateRoomUpdate(msg.room, operators=msg.operators))
 
     def _global_room_message(self, msg):
         """Server code 152."""
@@ -437,10 +450,10 @@ class ChatRooms:
             self.server_rooms.add(room)
 
         for room, _user_count in msg.ownedprivaterooms:
-            self._update_private_room(room, owner=core.users.login_username)
+            self._update_private_room(PrivateRoomUpdate(room, owner=core.users.login_username))
 
         for room, _user_count in msg.otherprivaterooms:
-            self._update_private_room(room)
+            self._update_private_room(PrivateRoomUpdate(room))
 
         if config.sections["words"]["roomnames"]:
             self.update_completions()
