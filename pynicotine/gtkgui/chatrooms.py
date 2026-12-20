@@ -31,6 +31,7 @@ from pynicotine.config import config
 from pynicotine.core import core
 from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
+from pynicotine.gtkgui.chatlogging import set_chat_logging
 from pynicotine.gtkgui.popovers.chatcommandhelp import ChatCommandHelp
 from pynicotine.gtkgui.popovers.roomlist import RoomList
 from pynicotine.gtkgui.popovers.roomwall import RoomWall
@@ -1171,14 +1172,7 @@ class ChatRoom:
         core.chatrooms.remove_room(self.room)
 
     def on_log_toggled(self, *_args):
-
-        if not self.log_toggle.get_active():
-            if self.room in config.sections["logging"]["rooms"]:
-                config.sections["logging"]["rooms"].remove(self.room)
-            return
-
-        if self.room not in config.sections["logging"]["rooms"]:
-            config.sections["logging"]["rooms"].append(self.room)
+        set_chat_logging(config.sections["logging"]["rooms"], self.room, self.log_toggle.get_active())
 
     def on_view_room_log(self, *_args):
         log.open_log(log.room_folder_path, self.room)

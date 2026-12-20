@@ -451,6 +451,16 @@ class Transfers:
 
         self.tree_view.redraw()
 
+    def _update_bandwidth_label(self, bandwidth, active_user_count):
+        speed = human_speed(bandwidth)
+        text = f"{speed} ( {active_user_count} )"
+
+        if self.status_label.get_text() == text:
+            return None
+
+        self.status_label.set_text(text)
+        return speed
+
     def _update_pending_parent_rows(self):
 
         for user_folder_path in self.pending_folder_rows:

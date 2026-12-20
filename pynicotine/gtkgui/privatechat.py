@@ -27,6 +27,7 @@ from pynicotine.config import config
 from pynicotine.core import core
 from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
+from pynicotine.gtkgui.chatlogging import set_chat_logging
 from pynicotine.gtkgui.popovers.chatcommandhelp import ChatCommandHelp
 from pynicotine.gtkgui.popovers.chathistory import ChatHistory
 from pynicotine.gtkgui.widgets import ui
@@ -448,14 +449,7 @@ class PrivateChat:
         self.speech_toggle.set_visible(config.sections["ui"]["speechenabled"])
 
     def on_log_toggled(self, *_args):
-
-        if not self.log_toggle.get_active():
-            if self.user in config.sections["logging"]["private_chats"]:
-                config.sections["logging"]["private_chats"].remove(self.user)
-            return
-
-        if self.user not in config.sections["logging"]["private_chats"]:
-            config.sections["logging"]["private_chats"].append(self.user)
+        set_chat_logging(config.sections["logging"]["private_chats"], self.user, self.log_toggle.get_active())
 
     def on_find_chat_log(self, *_args):
         self.search_bar.set_visible(True)
