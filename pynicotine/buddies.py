@@ -130,6 +130,10 @@ class Buddies:
 
         self.save_buddy_list()
 
+    def has_priority(self, username, *, prefer_all):
+        buddy = self.users.get(username)
+        return buddy is not None and (prefer_all or bool(buddy.is_prioritized))
+
     def add_buddy(self, username):
 
         if username in self.users:
