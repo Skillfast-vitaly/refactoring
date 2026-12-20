@@ -52,7 +52,7 @@ class RoomWall(Popover):
 
     def _update_message_list(self):
 
-        tickers = core.chatrooms.joined_rooms[self.room].tickers
+        tickers = core.chatrooms.get_room_tickers(self.room)
         newline = "\n"
         messages = [f"> [{user}] {msg.replace(newline, ' ')}" for user, msg in reversed(list(tickers.items()))]
 
@@ -64,7 +64,7 @@ class RoomWall(Popover):
         entry_text = self.message_entry.get_text()
         core.chatrooms.request_update_ticker(self.room, entry_text)
 
-        core.chatrooms.joined_rooms[self.room].tickers.pop(core.users.login_username, None)
+        core.chatrooms.remove_own_room_ticker(self.room)
         self.message_view.clear()
 
         if entry_text:
@@ -86,7 +86,7 @@ class RoomWall(Popover):
         self.message_view.clear()
         self._update_message_list()
 
-        tickers = core.chatrooms.joined_rooms[self.room].tickers
+        tickers = core.chatrooms.get_room_tickers(self.room)
         login_username = core.users.login_username
         message = tickers.get(login_username, "")
 
