@@ -74,9 +74,89 @@ class SearchRequest:
         self.is_ignored = is_ignored
 
 
+class SearchWishlist:
+    """Keep wishlist entries in sync with their requests and the search interval."""
+
+    __slots__ = ("_search", "interval", "_timer_id")
+
+    def __init__(self, search):
+        self._search = search
+        self.interval = 0
+        self._timer_id = None
+
+    @staticmethod
+    def _entries():
+        return config.sections["server"]["autosearch"]
+
+    def load(self):
+        for term in self._entries():
+            self._search._add_wishlist_request(term)
+
+    def reset_interval(self):
+        events.cancel_scheduled(self._timer_id)
+        self.interval = 0
+
+    def set_interval(self, seconds):
+        self.interval = seconds
+
+        if self.interval > 0:
+            log.add_search(_("Wishlist wait period set to %s seconds"), self.interval)
+
+            events.cancel_scheduled(self._timer_id)
+            self._timer_id = events.schedule(
+                delay=self.interval, callback=self._search.do_wishlist_search_interval, repeat=True)
+
+    def _find_request(self, term):
+        return next((search for search in self._search.searches.values()
+                     if search.term == term and search.mode == "wishlist"), None)
+
+    def search_next(self):
+        terms = self._entries()
+        if not terms:
+            return
+
+        # Search for a maximum of one item at each search interval.
+        term = terms.pop()
+        terms.insert(0, term)
+        search = self._find_request(term)
+        if search is not None:
+            search.is_ignored = False
+            self._search.do_wishlist_search(search.token, search.term_transmitted)
+
+    def add(self, wish):
+        if not wish:
+            return
+
+        terms = self._entries()
+        if wish not in terms:
+            terms.append(wish)
+            config.write_configuration()
+
+        if self._find_request(wish) is None:
+            self._search._add_wishlist_request(wish)
+
+        events.emit("add-wish", wish)
+
+    def remove(self, wish):
+        terms = self._entries()
+        if wish not in terms:
+            return
+
+        terms.remove(wish)
+        config.write_configuration()
+
+        search = self._find_request(wish)
+        if search is not None and search.is_ignored:
+            del self._search.searches[search.token]
+
+        events.emit("remove-wish", wish)
+
+    def contains(self, wish):
+        return wish in self._entries()
+
+
 class Search:
-    __slots__ = ("searches", "excluded_phrases", "token", "wishlist_interval", "_own_tokens",
-                 "_wishlist_timer_id")
+    __slots__ = ("searches", "excluded_phrases", "token", "_own_tokens", "_wishlist")
 
     SEARCH_HISTORY_LIMIT = 200
     RESULT_FILTER_HISTORY_LIMIT = 50
@@ -92,9 +172,8 @@ class Search:
         self.searches = {}
         self.excluded_phrases = []
         self.token = initial_token()
-        self.wishlist_interval = 0
         self._own_tokens = set()
-        self._wishlist_timer_id = None
+        self._wishlist = SearchWishlist(self)
 
         for event_name, callback in (
             ("excluded-search-phrases", self._excluded_search_phrases),
@@ -110,11 +189,11 @@ class Search:
             events.connect(event_name, callback)
 
     def _start(self):
+        self._wishlist.load()
 
-        # Create wishlist searches
-        for search_term in config.sections["server"]["autosearch"]:
-            self.token = increment_token(self.token)
-            self.add_search(search_term, mode="wishlist", is_ignored=True)
+    def _add_wishlist_request(self, search_term):
+        self.token = increment_token(self.token)
+        self.add_search(search_term, mode="wishlist", is_ignored=True)
 
     def _quit(self):
         self.remove_all_searches()
@@ -133,8 +212,7 @@ class Search:
         self.excluded_phrases.clear()
         self._own_tokens.clear()
 
-        events.cancel_scheduled(self._wishlist_timer_id)
-        self.wishlist_interval = 0
+        self._wishlist.reset_interval()
 
     def request_folder_download(self, username, folder_path, visible_files, download_folder_path=None):
 
@@ -181,7 +259,7 @@ class Search:
         if search is None:
             return
 
-        if search.mode == "wishlist" and search.term in config.sections["server"]["autosearch"]:
+        if search.mode == "wishlist" and self._wishlist.contains(search.term):
             search.is_ignored = True
         else:
             del self.searches[token]
@@ -386,71 +464,28 @@ class Search:
         core.send_message_to_server(WishlistSearch(token, text))
 
     def do_wishlist_search_interval(self):
-
-        searches = config.sections["server"]["autosearch"]
-
-        if not searches:
-            return
-
-        # Search for a maximum of 1 item at each search interval
-        term = searches.pop()
-        searches.insert(0, term)
-
-        for search in self.searches.values():
-            if search.term == term and search.mode == "wishlist":
-                search.is_ignored = False
-                self.do_wishlist_search(search.token, search.term_transmitted)
-                break
+        self._wishlist.search_next()
 
     def add_wish(self, wish):
-
-        if not wish:
-            return
-
-        if wish not in config.sections["server"]["autosearch"]:
-            config.sections["server"]["autosearch"].append(wish)
-            config.write_configuration()
-
-        if not any(search.term == wish and search.mode == "wishlist" for search in self.searches.values()):
-            # Get a new search token
-            self.token = increment_token(self.token)
-            self.add_search(wish, mode="wishlist", is_ignored=True)
-
-        events.emit("add-wish", wish)
+        self._wishlist.add(wish)
 
     def remove_wish(self, wish):
-
-        if wish not in config.sections["server"]["autosearch"]:
-            return
-
-        config.sections["server"]["autosearch"].remove(wish)
-        config.write_configuration()
-
-        for token, search in self.searches.items():
-            if search.term != wish or search.mode != "wishlist":
-                continue
-
-            if search.is_ignored:
-                del self.searches[token]
-
-            break
-
-        events.emit("remove-wish", wish)
+        self._wishlist.remove(wish)
 
     def is_wish(self, wish):
-        return wish in config.sections["server"]["autosearch"]
+        return self._wishlist.contains(wish)
+
+    @property
+    def wishlist_interval(self):
+        return self._wishlist.interval
+
+    @wishlist_interval.setter
+    def wishlist_interval(self, seconds):
+        self._wishlist.interval = seconds
 
     def _set_wishlist_interval(self, msg):
         """Server code 104."""
-
-        self.wishlist_interval = msg.seconds
-
-        if self.wishlist_interval > 0:
-            log.add_search(_("Wishlist wait period set to %s seconds"), self.wishlist_interval)
-
-            events.cancel_scheduled(self._wishlist_timer_id)
-            self._wishlist_timer_id = events.schedule(
-                delay=self.wishlist_interval, callback=self.do_wishlist_search_interval, repeat=True)
+        self._wishlist.set_interval(msg.seconds)
 
     def _excluded_search_phrases(self, msg):
         """Server code 160."""
