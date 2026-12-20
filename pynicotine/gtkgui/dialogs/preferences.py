@@ -27,6 +27,9 @@ import re
 import sys
 import time
 
+from typing import NamedTuple
+from typing import Optional
+
 from gi.repository import Gdk
 from gi.repository import GObject
 from gi.repository import Gtk
@@ -68,6 +71,18 @@ from pynicotine.utils import encode_path
 from pynicotine.utils import open_folder_path
 from pynicotine.utils import open_uri
 from pynicotine.utils import unescape
+
+
+class SettingsChangePlan(NamedTuple):
+    reconnect_required: bool
+    portmap_required: Optional[str]
+    rescan_required: bool
+    recompress_shares_required: bool
+    user_profile_required: bool
+    private_room_required: bool
+    completion_required: bool
+    search_history_required: bool
+    options: dict
 
 
 class NetworkPage:
@@ -3287,16 +3302,16 @@ class Preferences(Dialog):
         private_room_required = self.has_option_changed(options, "server", "private_chatrooms")
         search_history_required = self.has_option_changed(options, "searches", "enable_history")
 
-        return (
-            reconnect_required,
-            portmap_required,
-            rescan_required,
-            recompress_shares_required,
-            user_profile_required,
-            private_room_required,
-            completion_required,
-            search_history_required,
-            options
+        return SettingsChangePlan(
+            reconnect_required=reconnect_required,
+            portmap_required=portmap_required,
+            rescan_required=rescan_required,
+            recompress_shares_required=recompress_shares_required,
+            user_profile_required=user_profile_required,
+            private_room_required=private_room_required,
+            completion_required=completion_required,
+            search_history_required=search_history_required,
+            options=options
         )
 
     def has_option_changed(self, options, section, key):
@@ -3308,19 +3323,9 @@ class Preferences(Dialog):
 
     def update_settings(self, settings_closed=False):
 
-        (
-            reconnect_required,
-            portmap_required,
-            rescan_required,
-            recompress_shares_required,
-            user_profile_required,
-            private_room_required,
-            completion_required,
-            search_history_required,
-            options
-        ) = self.get_settings()
+        plan = self.get_settings()
 
-        for key, data in options.items():
+        for key, data in plan.options.items():
             config.sections[key].update(data)
 
         banned_page = self.pages.get("banned-users")
@@ -3356,30 +3361,30 @@ class Preferences(Dialog):
 
             ignored_page.clear_changes()
 
-        if reconnect_required:
+        if plan.reconnect_required:
             core.reconnect()
 
-        if portmap_required == "add":
+        if plan.portmap_required == "add":
             core.portmapper.add_port_mapping()
 
-        elif portmap_required == "remove":
+        elif plan.portmap_required == "remove":
             core.portmapper.remove_port_mapping()
 
-        if user_profile_required:
+        if plan.user_profile_required:
             core.userinfo.show_user(refresh=True, switch_page=False)
 
-        if private_room_required:
+        if plan.private_room_required:
             active = config.sections["server"]["private_chatrooms"]
             self.application.window.chatrooms.room_list.toggle_accept_private_room(active)
 
-        if completion_required:
+        if plan.completion_required:
             core.chatrooms.update_completions()
             core.privatechat.update_completions()
 
-        if search_history_required:
+        if plan.search_history_required:
             self.application.window.search.populate_search_history()
 
-        if recompress_shares_required and not rescan_required:
+        if plan.recompress_shares_required and not plan.rescan_required:
             core.shares.rescan_shares(init=True, rescan=False)
 
         # Dark mode
@@ -3441,7 +3446,7 @@ class Preferences(Dialog):
         if not config.sections["ui"]["trayicon"]:
             self.application.window.present()
 
-        if rescan_required:
+        if plan.rescan_required:
             core.shares.rescan_shares()
 
         if config.need_config():
