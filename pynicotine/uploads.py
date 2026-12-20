@@ -179,6 +179,9 @@ class Uploads(Transfers):
         return new_size
 
     def get_downloading_users(self):
+        return self.get_active_and_queued_users()
+
+    def get_active_and_queued_users(self):
         return set(self.active_users).union(self.queued_users)
 
     def get_total_uploads_allowed(self):

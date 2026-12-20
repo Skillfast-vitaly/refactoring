@@ -184,7 +184,7 @@ class PrivateChat:
             users = set(core.buddies.users)
 
         elif target == "downloading":
-            users = core.uploads.get_downloading_users()
+            users = core.uploads.get_active_and_queued_users()
 
         if users:
             core.send_message_to_server(MessageUsers(users, message))
