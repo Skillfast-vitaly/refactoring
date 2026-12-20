@@ -49,6 +49,11 @@ class WatchedUser:
         self.contexts = set()
         self.is_implicit = True
 
+    def update_statistics(self, upload_speed, files, folders):
+        self.upload_speed = upload_speed
+        self.files = files
+        self.folders = folders
+
 
 class Users:
     __slots__ = ("login_status", "login_username", "public_ip_address", "public_port",
@@ -192,9 +197,7 @@ class Users:
         self.watch_user(username, context=f"chatrooms_{room_name}", is_implicit=True)
 
         watched_user = self.watched[username]
-        watched_user.upload_speed = user_data.avgspeed
-        watched_user.files = user_data.files
-        watched_user.folders = user_data.dirs
+        watched_user.update_statistics(user_data.avgspeed, user_data.files, user_data.dirs)
         self.statuses[username] = user_data.status
 
         # Request missing addresses for country lookup and filtering.
@@ -431,9 +434,7 @@ class Users:
         stats = self.watched.get(username)
 
         if stats is not None:
-            stats.upload_speed = upload_speed
-            stats.files = files
-            stats.folders = folders
+            stats.update_statistics(upload_speed, files, folders)
 
         core.pluginhandler.user_stats_notification(msg.user, stats={
             "avgspeed": upload_speed,

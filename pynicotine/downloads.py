@@ -81,6 +81,11 @@ class RequestedFolder:
         self.has_retried = False
         self.legacy_attempt = False
 
+    def cancel_timer(self):
+        if self.request_timer_id is not None:
+            events.cancel_scheduled(self.request_timer_id)
+            self.request_timer_id = None
+
 
 class Downloads(Transfers):
     __slots__ = ("_download_filter_regex", "_requested_folders", "_requested_folder_token",
@@ -167,11 +172,7 @@ class Downloads(Transfers):
 
         for user_requested_folders in self._requested_folders.values():
             for requested_folder in user_requested_folders.values():
-                if requested_folder.request_timer_id is None:
-                    continue
-
-                events.cancel_scheduled(requested_folder.request_timer_id)
-                requested_folder.request_timer_id = None
+                requested_folder.cancel_timer()
 
         self._requested_folders.clear()
 
@@ -726,9 +727,7 @@ class Downloads(Transfers):
         # failed. Second timeout is longer in case the response is delayed.
         timeout = 60 if requested_folder.has_retried else 15
 
-        if requested_folder.request_timer_id is not None:
-            events.cancel_scheduled(requested_folder.request_timer_id)
-            requested_folder.request_timer_id = None
+        requested_folder.cancel_timer()
 
         requested_folder.request_timer_id = events.schedule(
             delay=timeout, callback=self._requested_folder_timeout, callback_args=(requested_folder,)
@@ -975,9 +974,7 @@ class Downloads(Transfers):
         log.add_transfer("Received response for folder content request for folder %s "
                          "from user %s", (folder_path, username))
 
-        if requested_folder.request_timer_id is not None:
-            events.cancel_scheduled(requested_folder.request_timer_id)
-            requested_folder.request_timer_id = None
+        requested_folder.cancel_timer()
 
         if not msg.list and not requested_folder.legacy_attempt:
             log.add_transfer("Folder content response is empty. Trying legacy latin-1 request.")
