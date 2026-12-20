@@ -20,15 +20,6 @@ from pynicotine.gtkgui.widgets import ui
 from pynicotine.gtkgui.widgets.popover import Popover
 
 
-class SearchFilterHelp(Popover):
-
-    def __init__(self, window):
-
-        (self.container,) = ui.load(scope=self, path="popovers/searchfilterhelp.ui")
-
-        super().__init__(
-            window=window,
-            content_box=self.container,
-            width=500,
-            height=375
-        )
+def create_search_filter_help(window):
+    (container,) = ui.load(scope=window, path="popovers/searchfilterhelp.ui")
+    return Popover(window=window, content_box=container, width=500, height=375)

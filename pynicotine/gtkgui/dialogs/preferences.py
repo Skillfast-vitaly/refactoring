@@ -43,7 +43,7 @@ from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.application import GTK_MINOR_VERSION
 from pynicotine.gtkgui.dialogs.pluginsettings import PluginSettings
-from pynicotine.gtkgui.popovers.searchfilterhelp import SearchFilterHelp
+from pynicotine.gtkgui.popovers.searchfilterhelp import create_search_filter_help
 from pynicotine.gtkgui.widgets import ui
 from pynicotine.gtkgui.widgets.accelerator import Accelerator
 from pynicotine.gtkgui.widgets.combobox import ComboBox
@@ -2320,7 +2320,7 @@ class SearchesPage:
 
         self.application = application
 
-        self.filter_help = SearchFilterHelp(application.preferences)
+        self.filter_help = create_search_filter_help(application.preferences)
         self.filter_help.set_menu_button(self.filter_help_button)
 
         self.default_filter_widgets = {
