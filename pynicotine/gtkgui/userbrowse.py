@@ -33,6 +33,7 @@ from pynicotine.core import core
 from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.dialogs.fileproperties import FileProperties
+from pynicotine.gtkgui.userbrowsesearch import FolderBrowseSearch
 from pynicotine.gtkgui.widgets import clipboard
 from pynicotine.gtkgui.widgets import ui
 from pynicotine.gtkgui.widgets.accelerator import Accelerator
@@ -247,9 +248,7 @@ class UserBrowse:
         self.active_folder_path = None
         self.selected_files = {}
 
-        self.search_folder_paths = []
-        self.query = None
-        self.search_position = 0
+        self.folder_search = FolderBrowseSearch()
 
         self.info_bar = InfoBar(parent=self.info_bar_container, button=self.retry_button)
         self.path_bar_container.get_hadjustment().connect("changed", self.on_path_bar_scroll)
@@ -469,8 +468,7 @@ class UserBrowse:
 
     def clear_model(self):
 
-        self.search_position = 0
-        self.search_folder_paths.clear()
+        self.folder_search.clear_matches()
 
         self.active_folder_path = None
         self.populate_path_bar()
@@ -510,7 +508,7 @@ class UserBrowse:
 
         iterators = self.folder_tree_view.iterators
         add_row = self.folder_tree_view.add_row
-        query = self.query
+        query = self.folder_search.query
         private_template = _("[PRIVATE]  %s")
 
         for folder_path, files in reversed(list(folders.items())):
@@ -550,9 +548,9 @@ class UserBrowse:
                 )
 
             if query:
-                self.search_folder_paths.append(folder_path)
+                self.folder_search.add_match(folder_path)
 
-        self.search_folder_paths.reverse()
+        self.folder_search.reverse_matches()
 
     def browse_queued_path(self):
 
@@ -834,22 +832,25 @@ class UserBrowse:
 
         iterator = None
 
-        if self.search_folder_paths:
-            folder_path = self.search_folder_paths[self.search_position]
+        folder_path = self.folder_search.current_folder()
+
+        if folder_path is not None:
             iterator = self.folder_tree_view.iterators[folder_path]
 
         self.folder_tree_view.select_row(iterator)
 
     def select_search_match_files(self):
 
-        if not self.query:
+        query = self.folder_search.query
+
+        if not query:
             return
 
         result_files = []
         found_first_match = False
 
         for filepath, iterator in self.file_list_view.iterators.items():
-            if self.query in filepath.lower():
+            if query in filepath.lower():
                 result_files.append(iterator)
 
         self.file_list_view.unselect_all_rows()
@@ -861,16 +862,13 @@ class UserBrowse:
 
     def find_search_matches(self, reverse=False):
 
-        query = self.search_entry.get_text().lower() or None
-
-        if self.query != query:
+        if self.folder_search.update_query(self.search_entry.get_text()):
             # New search query, rebuild result list
             active_folder_path = self.active_folder_path
 
-            self.query = query
             self.rebuild_model()
 
-            if not self.search_folder_paths:
+            if self.folder_search.current_folder() is None:
                 iterator = self.folder_tree_view.iterators.get(active_folder_path)
 
                 if iterator:
@@ -878,18 +876,12 @@ class UserBrowse:
 
                 return False
 
-        elif query:
+        elif self.folder_search.query:
             # Increment/decrement search position
-            self.search_position += -1 if reverse else 1
+            self.folder_search.advance(reverse=reverse)
 
         else:
             return False
-
-        if self.search_position < 0:
-            self.search_position = len(self.search_folder_paths) - 1
-
-        elif self.search_position >= len(self.search_folder_paths):
-            self.search_position = 0
 
         # Set active folder
         self.select_search_match_folder()

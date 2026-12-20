@@ -51,6 +51,38 @@ class _ChatDrafts:
         self._texts.pop(entity, None)
 
 
+class _TabCompletion:
+    def __init__(self):
+        self._matches = []
+        self._index = -1
+        self.inserting = False
+
+    @property
+    def active(self):
+        return bool(self._matches)
+
+    @property
+    def current_match(self):
+        return self._matches[self._index]
+
+    def start(self, prefix, completions):
+        prefix_lower = prefix.lower()
+        prefix_length = len(prefix)
+        self._matches = [
+            word for word in completions if word.lower().startswith(prefix_lower) and len(word) >= prefix_length
+        ]
+        self._index = -1
+
+    def advance(self, backwards):
+        direction = -1 if backwards else 1
+        self._index = (self._index + direction) % len(self._matches)
+        return self.current_match
+
+    def reset(self):
+        self._matches.clear()
+        self._index = -1
+
+
 class ChatEntry:
     """Custom text entry with support for chat commands and completions."""
 
@@ -68,11 +100,8 @@ class ChatEntry:
         self.chat_view = None
         self._drafts = _ChatDrafts()
         self.completions = {}
-        self.current_completions = []
-        self.completion_index = 0
-        self.midway_completion = False  # True if the user just used tab completion
+        self._tab_completion = _TabCompletion()
         self.selecting_completion = False  # True if the list box is open with suggestions
-        self.is_inserting_completion = False
 
         self.model = Gtk.ListStore(str)
         self.column_numbers = list(range(self.model.get_n_columns()))
@@ -313,9 +342,9 @@ class ChatEntry:
 
     def on_changed(self, *_args):
 
-        # If the entry was modified, and we don't block entry_changed_handler, we're no longer completing
-        if not self.is_inserting_completion:
-            self.midway_completion = self.selecting_completion = False
+        if not self._tab_completion.inserting:
+            self._tab_completion.reset()
+            self.selecting_completion = False
 
     def on_tab_complete_accelerator(self, _widget, _state, backwards=False):
         """Tab and Shift+Tab: tab complete chat."""
@@ -335,41 +364,33 @@ class ChatEntry:
         #
         # i = 16
         # last_word = Miss
-        # preix = 12
+        # prefix_start = 12
 
         i = self.widget.get_position()
         last_word = text[:i].split(" ")[-1]
-        last_word_len = len(last_word)
-        preix = i - last_word_len
+        prefix_start = i - len(last_word)
+        completion = self._tab_completion
 
-        if not self.midway_completion:
-            if last_word_len < 1:
-                return False
-
-            last_word_lower = last_word.lower()
-            self.current_completions = [
-                x for x in self.completions if x.lower().startswith(last_word_lower) and len(x) >= last_word_len
-            ]
-
-            if self.current_completions:
-                self.midway_completion = True
-                self.completion_index = -1
-                current_word = last_word
+        if completion.active:
+            current_word = completion.current_match
         else:
-            current_word = self.current_completions[self.completion_index]
+            if not last_word:
+                return False
+            completion.start(last_word, self.completions)
+            current_word = last_word
 
-        if self.midway_completion:
-            # We're still completing, block entry_changed_handler to avoid modifying midway_completion value
-            self.is_inserting_completion = True
+        if not completion.active:
+            return True
+
+        # The programmatic edits emit "changed" without ending the Tab cycle.
+        completion.inserting = True
+        try:
             self.widget.delete_text(i - len(current_word), i)
-
-            direction = -1 if backwards else 1
-            self.completion_index = ((self.completion_index + direction) % len(self.current_completions))
-
-            new_word = self.current_completions[self.completion_index]
-            self.widget.insert_text(new_word, preix)
-            self.widget.set_position(preix + len(new_word))
-            self.is_inserting_completion = False
+            new_word = completion.advance(backwards)
+            self.widget.insert_text(new_word, prefix_start)
+            self.widget.set_position(prefix_start + len(new_word))
+        finally:
+            completion.inserting = False
 
         return True
 
