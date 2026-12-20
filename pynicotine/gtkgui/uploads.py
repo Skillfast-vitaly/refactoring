@@ -31,7 +31,6 @@ from pynicotine.core import core
 from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.popovers.transferspeeds import TransferSpeeds
-from pynicotine.gtkgui.transfers import Transfers
 from pynicotine.gtkgui.widgets import clipboard
 from pynicotine.gtkgui.widgets.dialogs import OptionDialog
 from pynicotine.transfers import TransferStatus
@@ -39,37 +38,45 @@ from pynicotine.utils import open_file_path
 from pynicotine.utils import open_folder_path
 
 
-class Uploads(Transfers):
+class UploadActions:
 
-    def __init__(self, window):
+    def __init__(self):
+        self.view = None
+        self.upload_speeds = None
 
-        self.path_separator = "\\"
-        self.path_label = _("Folder")
-        self.retry_label = _("_Retry")
-        self.abort_label = _("_Abort")
+    def configure(self, view, window):
+        self.view = view
 
-        self.transfer_page = self.page = window.uploads_page
-        self.page.id = "uploads"
-        self.toolbar = window.uploads_toolbar
-        self.toolbar_start_content = window.uploads_title
-        self.toolbar_end_content = window.uploads_end
-        self.toolbar_default_widget = window.upload_users_button
+        view.path_separator = "\\"
+        view.path_label = _("Folder")
+        view.retry_label = _("_Retry")
+        view.abort_label = _("_Abort")
 
-        self.user_counter = window.upload_users_label
-        self.file_counter = window.upload_files_label
-        self.expand_button = window.uploads_expand_button
-        self.expand_icon = window.uploads_expand_icon
-        self.grouping_button = window.uploads_grouping_button
-        self.status_label = window.upload_status_label
+        view.transfer_page = view.page = window.uploads_page
+        view.page.id = "uploads"
+        view.toolbar = window.uploads_toolbar
+        view.toolbar_start_content = window.uploads_title
+        view.toolbar_end_content = window.uploads_end
+        view.toolbar_default_widget = window.upload_users_button
 
-        super().__init__(window, transfer_type="upload")
+        view.user_counter = window.upload_users_label
+        view.file_counter = window.upload_files_label
+        view.expand_button = window.uploads_expand_button
+        view.expand_icon = window.uploads_expand_icon
+        view.grouping_button = window.uploads_grouping_button
+        view.status_label = window.upload_status_label
 
+        view.on_abort_users = self.on_abort_users
+        view.on_ban_users = self.on_ban_users
+        view.on_clear_finished_cancelled = self.on_clear_finished_cancelled
+
+    def connect(self, window):
         if GTK_API_VERSION >= 4:
-            window.uploads_content.append(self.container)
+            window.uploads_content.append(self.view.container)
         else:
-            window.uploads_content.add(self.container)
+            window.uploads_content.add(self.view.container)
 
-        self.popup_menu_clear.add_items(
+        self.view.popup_menu_clear.add_items(
             ("#" + _("Finished / Cancelled / Failed"), self.on_clear_finished_failed),
             ("#" + _("Finished / Cancelled"), self.on_clear_finished_cancelled),
             ("", None),
@@ -81,17 +88,17 @@ class Uploads(Transfers):
             ("", None),
             ("#" + _("Everything…"), self.on_try_clear_all),
         )
-        self.popup_menu_clear.update_model()
+        self.view.popup_menu_clear.update_model()
 
         for event_name, callback in (
-            ("abort-upload", self.abort_transfer),
-            ("abort-uploads", self.abort_transfers),
-            ("clear-upload", self.clear_transfer),
-            ("clear-uploads", self.clear_transfers),
+            ("abort-upload", self.view.abort_transfer),
+            ("abort-uploads", self.view.abort_transfers),
+            ("clear-upload", self.view.clear_transfer),
+            ("clear-uploads", self.view.clear_transfers),
             ("set-connection-stats", self.set_connection_stats),
-            ("start", self.start),
-            ("update-upload", self.update_model),
-            ("update-upload-limits", self.update_limits),
+            ("start", self.view.start),
+            ("update-upload", self.view.update_model),
+            ("update-upload-limits", self.view.update_limits),
             ("uploads-shutdown-request", self.shutdown_request),
             ("uploads-shutdown-cancel", self.shutdown_cancel)
         ):
@@ -108,7 +115,7 @@ class Uploads(Transfers):
 
     def destroy(self):
         self.upload_speeds.destroy()
-        super().destroy()
+        self.view = None
 
     def get_transfer_folder_path(self, transfer):
 
@@ -121,39 +128,36 @@ class Uploads(Transfers):
         return transfer.folder_path
 
     def abort_selected_transfers(self):
-        core.uploads.abort_transfers(self.selected_transfers, denied_message="Cancelled")
+        core.uploads.abort_transfers(self.view.selected_transfers, denied_message="Cancelled")
 
     def set_connection_stats(self, upload_bandwidth=0, **_kwargs):
 
-        # Sync parent row updates with connection stats
-        self._update_pending_parent_rows()
-
-        speed = self._update_bandwidth_label(upload_bandwidth, len(core.uploads.active_users))
+        speed = self.view.update_transfer_stats(upload_bandwidth)
 
         if speed is not None:
-            self.window.application.tray_icon.set_upload_status(
+            self.view.window.application.tray_icon.set_upload_status(
                 _("Uploads: %(speed)s") % {"speed": speed})
 
     def shutdown_request(self):
 
         icon_name = "system-shutdown-symbolic"
         icon_args = (Gtk.IconSize.BUTTON,) if GTK_API_VERSION == 3 else ()  # pylint: disable=no-member
-        toggle_status_action = self.window.lookup_action("toggle-status")
+        toggle_status_action = self.view.window.lookup_action("toggle-status")
 
         toggle_status_action.set_enabled(False)
-        self.window.user_status_button.set_active(True)
+        self.view.window.user_status_button.set_active(True)
         toggle_status_action.set_enabled(True)
 
-        self.window.user_status_icon.set_from_icon_name(icon_name, *icon_args)
-        self.window.user_status_label.set_text(_("Quitting..."))
+        self.view.window.user_status_icon.set_from_icon_name(icon_name, *icon_args)
+        self.view.window.user_status_label.set_text(_("Quitting..."))
 
     def shutdown_cancel(self):
-        self.window.update_user_status()
+        self.view.window.update_user_status()
 
     def on_try_clear_queued(self, *_args):
 
         OptionDialog(
-            parent=self.window,
+            parent=self.view.window,
             title=_("Clear Queued Uploads"),
             message=_("Do you really want to clear all queued uploads?"),
             destructive_response_id="ok",
@@ -166,7 +170,7 @@ class Uploads(Transfers):
     def on_try_clear_all(self, *_args):
 
         OptionDialog(
-            parent=self.window,
+            parent=self.view.window,
             title=_("Clear All Uploads"),
             message=_("Do you really want to clear all uploads?"),
             destructive_response_id="ok",
@@ -175,7 +179,7 @@ class Uploads(Transfers):
 
     def on_copy_url(self, *_args):
 
-        transfer = next(iter(self.selected_transfers), None)
+        transfer = next(iter(self.view.selected_transfers), None)
 
         if transfer:
             user = config.sections["server"]["login"]
@@ -184,7 +188,7 @@ class Uploads(Transfers):
 
     def on_copy_folder_url(self, *_args):
 
-        transfer = next(iter(self.selected_transfers), None)
+        transfer = next(iter(self.view.selected_transfers), None)
 
         if transfer:
             user = config.sections["server"]["login"]
@@ -195,21 +199,21 @@ class Uploads(Transfers):
 
     def on_open_file_manager(self, *_args):
 
-        transfer = next(iter(self.selected_transfers), None)
+        transfer = next(iter(self.view.selected_transfers), None)
 
         if transfer:
             open_folder_path(transfer.folder_path)
 
     def on_open_file(self, *_args):
 
-        for transfer in self.selected_transfers:
+        for transfer in self.view.selected_transfers:
             basename = transfer.virtual_path.rpartition("\\")[-1]
 
             open_file_path(os.path.join(transfer.folder_path, basename))
 
     def on_browse_folder(self, *_args):
 
-        transfer = next(iter(self.selected_transfers), None)
+        transfer = next(iter(self.view.selected_transfers), None)
 
         if not transfer:
             return
@@ -221,19 +225,19 @@ class Uploads(Transfers):
 
     def on_abort_users(self, *_args):
 
-        self.select_transfers()
+        self.view.select_transfers()
 
-        for transfer in self.transfer_list:
-            if transfer.username in self.selected_users and transfer not in self.selected_transfers:
-                self.selected_transfers[transfer] = None
+        for transfer in self.view.transfer_list:
+            if transfer.username in self.view.selected_users and transfer not in self.view.selected_transfers:
+                self.view.selected_transfers[transfer] = None
 
         self.abort_selected_transfers()
 
     def on_ban_users(self, *_args):
 
-        self.select_transfers()
+        self.view.select_transfers()
 
-        for username in self.selected_users:
+        for username in self.view.selected_users:
             core.network_filter.ban_user(username)
 
     def on_clear_queued(self, *_args):

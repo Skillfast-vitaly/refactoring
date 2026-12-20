@@ -29,7 +29,6 @@ from pynicotine.core import core
 from pynicotine.events import events
 from pynicotine.gtkgui.application import GTK_API_VERSION
 from pynicotine.gtkgui.popovers.transferspeeds import TransferSpeeds
-from pynicotine.gtkgui.transfers import Transfers
 from pynicotine.gtkgui.widgets import clipboard
 from pynicotine.gtkgui.widgets.dialogs import OptionDialog
 from pynicotine.transfers import TransferStatus
@@ -37,37 +36,43 @@ from pynicotine.utils import open_file_path
 from pynicotine.utils import open_folder_path
 
 
-class Downloads(Transfers):
+class DownloadActions:
 
-    def __init__(self, window):
+    def __init__(self):
+        self.view = None
+        self.download_speeds = None
 
-        self.path_separator = os.sep
-        self.path_label = _("Path")
-        self.retry_label = _("_Resume")
-        self.abort_label = _("P_ause")
+    def configure(self, view, window):
+        self.view = view
 
-        self.transfer_page = self.page = window.downloads_page
-        self.page.id = "downloads"
-        self.toolbar = window.downloads_toolbar
-        self.toolbar_start_content = window.downloads_title
-        self.toolbar_end_content = window.downloads_end
-        self.toolbar_default_widget = window.download_users_button
+        view.path_separator = os.sep
+        view.path_label = _("Path")
+        view.retry_label = _("_Resume")
+        view.abort_label = _("P_ause")
 
-        self.user_counter = window.download_users_label
-        self.file_counter = window.download_files_label
-        self.expand_button = window.downloads_expand_button
-        self.expand_icon = window.downloads_expand_icon
-        self.grouping_button = window.downloads_grouping_button
-        self.status_label = window.download_status_label
+        view.transfer_page = view.page = window.downloads_page
+        view.page.id = "downloads"
+        view.toolbar = window.downloads_toolbar
+        view.toolbar_start_content = window.downloads_title
+        view.toolbar_end_content = window.downloads_end
+        view.toolbar_default_widget = window.download_users_button
 
-        super().__init__(window, transfer_type="download")
+        view.user_counter = window.download_users_label
+        view.file_counter = window.download_files_label
+        view.expand_button = window.downloads_expand_button
+        view.expand_icon = window.downloads_expand_icon
+        view.grouping_button = window.downloads_grouping_button
+        view.status_label = window.download_status_label
 
+        view.on_clear_finished_filtered = self.on_clear_finished_filtered
+
+    def connect(self, window):
         if GTK_API_VERSION >= 4:
-            window.downloads_content.append(self.container)
+            window.downloads_content.append(self.view.container)
         else:
-            window.downloads_content.add(self.container)
+            window.downloads_content.add(self.view.container)
 
-        self.popup_menu_clear.add_items(
+        self.view.popup_menu_clear.add_items(
             ("#" + _("Finished / Filtered"), self.on_clear_finished_filtered),
             ("", None),
             ("#" + _("Finished"), self.on_clear_finished),
@@ -78,19 +83,19 @@ class Downloads(Transfers):
             ("", None),
             ("#" + _("Everything…"), self.on_try_clear_all),
         )
-        self.popup_menu_clear.update_model()
+        self.view.popup_menu_clear.update_model()
 
         for event_name, callback in (
-            ("abort-download", self.abort_transfer),
-            ("abort-downloads", self.abort_transfers),
-            ("clear-download", self.clear_transfer),
-            ("clear-downloads", self.clear_transfers),
+            ("abort-download", self.view.abort_transfer),
+            ("abort-downloads", self.view.abort_transfers),
+            ("clear-download", self.view.clear_transfer),
+            ("clear-downloads", self.view.clear_transfers),
             ("download-large-folder", self.download_large_folder),
             ("folder-download-finished", self.folder_download_finished),
             ("set-connection-stats", self.set_connection_stats),
-            ("start", self.start),
-            ("update-download", self.update_model),
-            ("update-download-limits", self.update_limits)
+            ("start", self.view.start),
+            ("update-download", self.view.update_model),
+            ("update-download-limits", self.view.update_limits)
         ):
             events.connect(event_name, callback)
 
@@ -105,29 +110,26 @@ class Downloads(Transfers):
 
     def destroy(self):
         self.download_speeds.destroy()
-        super().destroy()
+        self.view = None
 
     def get_transfer_folder_path(self, transfer):
         return transfer.folder_path
 
     def abort_selected_transfers(self):
-        core.downloads.abort_transfers(self.selected_transfers)
+        core.downloads.abort_transfers(self.view.selected_transfers)
 
     def set_connection_stats(self, download_bandwidth=0, **_kwargs):
 
-        # Sync parent row updates with connection stats
-        self._update_pending_parent_rows()
-
-        speed = self._update_bandwidth_label(download_bandwidth, len(core.downloads.active_users))
+        speed = self.view.update_transfer_stats(download_bandwidth)
 
         if speed is not None:
-            self.window.application.tray_icon.set_download_status(
+            self.view.window.application.tray_icon.set_download_status(
                 _("Downloads: %(speed)s") % {"speed": speed})
 
     def on_try_clear_queued(self, *_args):
 
         OptionDialog(
-            parent=self.window,
+            parent=self.view.window,
             title=_("Clear Queued Downloads"),
             message=_("Do you really want to clear all queued downloads?"),
             destructive_response_id="ok",
@@ -140,7 +142,7 @@ class Downloads(Transfers):
     def on_try_clear_all(self, *_args):
 
         OptionDialog(
-            parent=self.window,
+            parent=self.view.window,
             title=_("Clear All Downloads"),
             message=_("Do you really want to clear all downloads?"),
             destructive_response_id="ok",
@@ -152,13 +154,13 @@ class Downloads(Transfers):
         download_callback(*callback_args)
 
     def folder_download_finished(self, _folder_path):
-        if self.window.current_page_id != self.transfer_page.id:
-            self.window.notebook.highlight_tab(self.transfer_page, is_important=True)
+        if self.view.window.current_page_id != self.view.transfer_page.id:
+            self.view.window.notebook.highlight_tab(self.view.transfer_page, is_important=True)
 
     def download_large_folder(self, username, folder, numfiles, download_callback, callback_args):
 
         OptionDialog(
-            parent=self.window,
+            parent=self.view.window,
             title=_("Download %(num)i files?") % {"num": numfiles},
             message=_("Do you really want to download %(num)i files from %(user)s's folder %(folder)s?") % {
                 "num": numfiles, "user": username, "folder": folder},
@@ -172,7 +174,7 @@ class Downloads(Transfers):
 
     def on_copy_url(self, *_args):
 
-        transfer = next(iter(self.selected_transfers), None)
+        transfer = next(iter(self.view.selected_transfers), None)
 
         if transfer:
             url = core.userbrowse.get_soulseek_url(transfer.username, transfer.virtual_path)
@@ -180,7 +182,7 @@ class Downloads(Transfers):
 
     def on_copy_folder_url(self, *_args):
 
-        transfer = next(iter(self.selected_transfers), None)
+        transfer = next(iter(self.view.selected_transfers), None)
 
         if transfer:
             folder_path, separator, _basename = transfer.virtual_path.rpartition("\\")
@@ -192,7 +194,7 @@ class Downloads(Transfers):
 
         folder_path = None
 
-        for transfer in self.selected_transfers:
+        for transfer in self.view.selected_transfers:
             file_path = core.downloads.get_current_download_file_path(transfer)
             folder_path = os.path.dirname(file_path)
 
@@ -204,13 +206,13 @@ class Downloads(Transfers):
 
     def on_open_file(self, *_args):
 
-        for transfer in self.selected_transfers:
+        for transfer in self.view.selected_transfers:
             file_path = core.downloads.get_current_download_file_path(transfer)
             open_file_path(file_path)
 
     def on_browse_folder(self, *_args):
 
-        transfer = next(iter(self.selected_transfers), None)
+        transfer = next(iter(self.view.selected_transfers), None)
 
         if not transfer:
             return

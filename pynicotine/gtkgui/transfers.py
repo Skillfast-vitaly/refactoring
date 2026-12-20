@@ -105,7 +105,10 @@ class Transfers:
     path_separator = path_label = retry_label = abort_label = None
     transfer_page = user_counter = file_counter = expand_button = expand_icon = grouping_button = status_label = None
 
-    def __init__(self, window, transfer_type):
+    def __init__(self, window, transfer_type, actions):
+        self.window = window
+        self.actions = actions
+        actions.configure(self, window)
 
         (
             self.clear_all_button,
@@ -114,7 +117,6 @@ class Transfers:
             self.tree_container
         ) = ui.load(scope=self, path=f"{transfer_type}s.ui")
 
-        self.window = window
         self.type = transfer_type
 
         if GTK_API_VERSION >= 4:
@@ -262,8 +264,8 @@ class Transfers:
         self.popup_menu_copy = PopupMenu(window.application)
         self.popup_menu_copy.add_items(
             ("#" + _("Copy _File Path"), self.on_copy_file_path),
-            ("#" + _("Copy _URL"), self.on_copy_url),
-            ("#" + _("Copy Folder U_RL"), self.on_copy_folder_url)
+            ("#" + _("Copy _URL"), self.actions.on_copy_url),
+            ("#" + _("Copy Folder U_RL"), self.actions.on_copy_folder_url)
         )
 
         self.popup_menu = FilePopupMenu(
@@ -271,8 +273,8 @@ class Transfers:
         )
         if not self.window.application.isolated_mode:
             self.popup_menu.add_items(
-                ("#" + _("_Open File"), self.on_open_file),
-                ("#" + _("Open in File _Manager"), self.on_open_file_manager)
+                ("#" + _("_Open File"), self.actions.on_open_file),
+                ("#" + _("Open in File _Manager"), self.actions.on_open_file_manager)
             )
         self.popup_menu.add_items(
             ("#" + _("F_ile Properties"), self.on_file_properties),
@@ -282,7 +284,7 @@ class Transfers:
             ("#" + _("Remove"), self.on_remove_transfer),
             ("", None),
             ("#" + _("View User _Profile"), self.on_user_profile),
-            ("#" + _("_Browse Folder"), self.on_browse_folder),
+            ("#" + _("_Browse Folder"), self.actions.on_browse_folder),
             ("#" + _("_Search"), self.on_file_search),
             ("", None),
             (">" + _("Copy"), self.popup_menu_copy),
@@ -290,8 +292,11 @@ class Transfers:
             (">" + _("User Actions"), self.popup_menu_users)
         )
 
+        actions.connect(window)
+
     def destroy(self):
 
+        self.actions.destroy()
         self.clear_model()
         self.tree_view.destroy()
         self.popup_menu.destroy()
@@ -312,12 +317,8 @@ class Transfers:
 
         return False
 
-    @property
-    def transfer_manager(self):
-        raise NotImplementedError
-
     def start(self):
-        self.init_transfers(self.transfer_manager.transfers.values())
+        self.init_transfers(self.actions.transfer_manager.transfers.values())
 
     def init_transfers(self, transfer_list):
 
@@ -349,7 +350,7 @@ class Transfers:
 
         # Dummy Transfer object for user/folder rows
         user = transfer.username
-        folder_path = self.get_transfer_folder_path(transfer)
+        folder_path = self.actions.get_transfer_folder_path(transfer)
 
         if folder_path is not None:
             user_folder_path = user + folder_path
@@ -458,6 +459,10 @@ class Transfers:
 
         self.tree_view.redraw()
 
+    def update_transfer_stats(self, bandwidth):
+        self._update_pending_parent_rows()
+        return self._update_bandwidth_label(bandwidth, len(self.actions.transfer_manager.active_users))
+
     def _update_bandwidth_label(self, bandwidth, active_user_count):
         speed = human_speed(bandwidth)
         text = f"{speed} ( {active_user_count} )"
@@ -497,7 +502,7 @@ class Transfers:
             username = transfer.username
 
             if self.paths:
-                user_folder_path = username + self.get_transfer_folder_path(transfer)
+                user_folder_path = username + self.actions.get_transfer_folder_path(transfer)
                 self.pending_folder_rows.add(user_folder_path)
 
             self.pending_user_rows.add(username)
@@ -679,7 +684,8 @@ class Transfers:
             self.row_id
         ], select_row=False, parent_iterator=parent_iterator)
 
-    def _place_new_transfer(self, transfer, status, translated_status, original_folder_path, folder_path, select_parent):
+    def _place_new_transfer(self, transfer, status, translated_status, original_folder_path, folder_path,
+                            select_parent):
         user = transfer.username
 
         if self.grouping_mode == "ungrouped":
@@ -808,7 +814,7 @@ class Transfers:
 
         user = transfer.username
         _directory, _separator, basename = transfer.virtual_path.rpartition("\\")
-        original_folder_path = folder_path = self.get_transfer_folder_path(transfer)
+        original_folder_path = folder_path = self.actions.get_transfer_folder_path(transfer)
         is_sensitive = (status != TransferStatus.USER_LOGGED_OFF)
 
         if use_reverse_file_path:
@@ -881,19 +887,11 @@ class Transfers:
         for transfer in self.transfer_list:
             transfer.iterator = self.PENDING_ITERATOR_REBUILD
 
-    def get_transfer_folder_path(self, _transfer):
-        # Implemented in subclasses
-        raise NotImplementedError
-
     def retry_selected_transfers(self):
-        self.transfer_manager.retry_transfers(self.selected_transfers)
-
-    def abort_selected_transfers(self):
-        # Implemented in subclasses
-        raise NotImplementedError
+        self.actions.transfer_manager.retry_transfers(self.selected_transfers)
 
     def remove_selected_transfers(self):
-        self.transfer_manager.clear_transfers(self.selected_transfers)
+        self.actions.transfer_manager.clear_transfers(self.selected_transfers)
 
     def abort_transfer(self, transfer, status_message=None, update_parent=True):
         if status_message is not None and status_message != TransferStatus.QUEUED:
@@ -913,7 +911,7 @@ class Transfers:
         user = transfer.username
 
         if self.grouping_mode == "folder_grouping":
-            user_folder_path = user + self.get_transfer_folder_path(transfer)
+            user_folder_path = user + self.actions.get_transfer_folder_path(transfer)
             _user_folder_path_iter, user_folder_path_child_transfers = self.paths[user_folder_path]
             user_folder_path_child_transfers.remove(transfer)
         else:
@@ -1027,7 +1025,7 @@ class Transfers:
 
     def on_file_path_tooltip(self, treeview, iterator):
         transfer = treeview.get_row_value(iterator, "transfer_data")
-        return transfer.virtual_path or self.get_transfer_folder_path(transfer)
+        return transfer.virtual_path or self.actions.get_transfer_folder_path(transfer)
 
     def on_row_activated(self, _treeview, iterator, _column_id):
 
@@ -1045,16 +1043,16 @@ class Transfers:
             return
 
         if action == 1:    # Open File
-            self.on_open_file()
+            self.actions.on_open_file()
 
         elif action == 2:  # Open in File Manager
-            self.on_open_file_manager()
+            self.actions.on_open_file_manager()
 
         elif action == 3:  # Search
             self.on_file_search()
 
         elif action == 4:  # Pause / Abort
-            self.abort_selected_transfers()
+            self.actions.abort_selected_transfers()
 
         elif action == 5:  # Remove
             self.remove_selected_transfers()
@@ -1063,7 +1061,7 @@ class Transfers:
             self.retry_selected_transfers()
 
         elif action == 7:  # Browse Folder
-            self.on_browse_folder()
+            self.actions.on_browse_folder()
 
     def on_select_user_transfers(self, _action, _parameter, selected_user):
 
@@ -1082,7 +1080,7 @@ class Transfers:
                 continue
 
             # Dummy Transfer object for folder rows
-            user_folder_path = transfer.username + self.get_transfer_folder_path(transfer)
+            user_folder_path = transfer.username + self.actions.get_transfer_folder_path(transfer)
             user_folder_path_data = self.paths.get(user_folder_path)
 
             if not user_folder_path_data:
@@ -1097,7 +1095,7 @@ class Transfers:
         """T - abort transfer."""
 
         self.select_transfers()
-        self.abort_selected_transfers()
+        self.actions.abort_selected_transfers()
         return True
 
     def on_retry_transfers_accelerator(self, *_args):
@@ -1172,14 +1170,6 @@ class Transfers:
             self.file_properties.update_properties(data, selected_size, selected_length)
             self.file_properties.present()
 
-    def on_copy_url(self, *_args):
-        # Implemented in subclasses
-        raise NotImplementedError
-
-    def on_copy_folder_url(self, *_args):
-        # Implemented in subclasses
-        raise NotImplementedError
-
     def on_copy_file_path(self, *_args):
 
         transfer = next(iter(self.selected_transfers), None)
@@ -1187,25 +1177,13 @@ class Transfers:
         if transfer:
             clipboard.copy_text(transfer.virtual_path)
 
-    def on_open_file(self, *_args):
-        # Implemented in subclasses
-        raise NotImplementedError
-
-    def on_open_file_manager(self, *_args):
-        # Implemented in subclasses
-        raise NotImplementedError
-
-    def on_browse_folder(self, *_args):
-        # Implemented in subclasses
-        raise NotImplementedError
-
     def on_retry_transfer(self, *_args):
         self.select_transfers()
         self.retry_selected_transfers()
 
     def on_abort_transfer(self, *_args):
         self.select_transfers()
-        self.abort_selected_transfers()
+        self.actions.abort_selected_transfers()
 
     def on_remove_transfer(self, *_args):
         self.select_transfers()
