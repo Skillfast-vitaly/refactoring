@@ -980,11 +980,7 @@ class Search:
             if tab_changed and is_wish:
                 self.window.update_title()
 
-                if config.sections["notifications"]["notification_popup_wish"]:
-                    core.notifications.show_search_notification(
-                        str(self.token), self.text,
-                        title=_("Wishlist Results Found")
-                    )
+                core.notifications.notify_wish_result(self.token, self.text)
 
         # Update number of results, even if they are all filtered
         self.update_result_counter()

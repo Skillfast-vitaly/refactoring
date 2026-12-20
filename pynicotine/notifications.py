@@ -86,6 +86,31 @@ class Notifications:
     def _quit(self):
         self.tts.clear()
 
+    def notify_room_message(self, room, user, text, *, mentioned=False):
+        settings = config.sections["notifications"]
+        if mentioned:
+            if not settings["notification_popup_chatroom_mention"]:
+                return
+            title = _("Mentioned by %(user)s in Room %(room)s")
+        else:
+            if not settings["notification_popup_chatroom"]:
+                return
+            title = _("Message by %(user)s in Room %(room)s")
+
+        self.show_chatroom_notification(
+            room, text, title=title % {"user": user, "room": room}, high_priority=mentioned
+        )
+
+    def notify_private_message(self, user, text):
+        if config.sections["notifications"]["notification_popup_private_message"]:
+            self.show_private_chat_notification(
+                user, text, title=_("Private Message from %(user)s") % {"user": user}
+            )
+
+    def notify_wish_result(self, token, text):
+        if config.sections["notifications"]["notification_popup_wish"]:
+            self.show_search_notification(str(token), text, title=_("Wishlist Results Found"))
+
     def show_notification(self, message, title=None):
         events.emit("show-notification", message, title=title)
 

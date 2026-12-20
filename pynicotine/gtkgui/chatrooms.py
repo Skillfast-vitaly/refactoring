@@ -821,12 +821,7 @@ class ChatRoom:
         if is_mentioned:
             log.add(_("%(user)s mentioned you in room %(room)s") % {"user": user, "room": room})
 
-            if config.sections["notifications"]["notification_popup_chatroom_mention"]:
-                core.notifications.show_chatroom_notification(
-                    room, text,
-                    title=_("Mentioned by %(user)s in Room %(room)s") % {"user": user, "room": room},
-                    high_priority=True
-                )
+            core.notifications.notify_room_message(room, user, text, mentioned=True)
 
         if self.chatrooms.is_page_active(self.container):
             # Don't show notifications if the chat is open and the window is in use
@@ -837,12 +832,8 @@ class ChatRoom:
             self.chatrooms.highlight_room(room, user)
             return
 
-        if not self.is_global and config.sections["notifications"]["notification_popup_chatroom"]:
-            # Don't show notifications for public feed room, they're too noisy
-            core.notifications.show_chatroom_notification(
-                room, text,
-                title=_("Message by %(user)s in Room %(room)s") % {"user": user, "room": room}
-            )
+        if not self.is_global:
+            core.notifications.notify_room_message(room, user, text)
 
     def say_chat_room(self, msg):
 
